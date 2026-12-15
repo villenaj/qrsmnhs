@@ -1,0 +1,34 @@
+# Local development: the website on http://localhost:8000 with its own MySQL database.
+#   docker compose up -d
+#   docker compose exec app php artisan admin:create
+services:
+  app:
+    build: docker
+    user: "${UID:-1000}:${GID:-1000}"
+    volumes:
+      - .:/app
+    ports:
+      # Reachable from other devices on your network (for the scanner app on a phone).
+      - "8000:8000"
+    environment:
+      DB_CONNECTION: mysql
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_DATABASE: qrsmnhs
+      DB_USERNAME: qrsmnhs
+      DB_PASSWORD: qrsmnhs
+    depends_on:
+      - db
+
+  db:
+    image: mysql:8.0
+    environment:
+      MYSQL_DATABASE: qrsmnhs
+      MYSQL_USER: qrsmnhs
+      MYSQL_PASSWORD: qrsmnhs
+      MYSQL_ROOT_PASSWORD: root
+    volumes:
+      - db-data:/var/lib/mysql
+
+volumes:
+  db-data:

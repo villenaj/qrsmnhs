@@ -8,6 +8,9 @@ use Illuminate\Database\Eloquent\Model;
 class employee extends Model
 {
     use HasFactory;
+
+    // Employee IDs are the 7-digit numbers entered by hand, not auto-increment.
+    public $incrementing = false;
     protected $fillable  = [
         'id',
         'firstname', 
