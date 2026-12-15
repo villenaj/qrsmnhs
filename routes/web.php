@@ -35,7 +35,7 @@ Route::get('/email/verify/{id}/{hash}', [userController::class, 'verifyEmail'])
     ->name('verification.verify')
     ->middleware(['signed', 'throttle:login']);
 
-Route::get('/logout', [userController::class, 'logout'])->name('logout');
+Route::post('/logout', [userController::class, 'logout'])->name('logout');
 
 // ADMIN ONLY (everything else)
 
@@ -67,7 +67,6 @@ Route::middleware('admin')->group(function () {
     // EVENTS
     Route::get('/event', [eventController::class, 'event'])->name('event');
     Route::get('/event/eventmodify', [eventController::class, 'modify'])->name('modify');
-    Route::get('/event/details/{id}', [eventController::class, 'details'])->name('event.details');
     Route::post('/savingevent', [eventController::class, 'saveEvent'])->name('saveEvent');
     Route::patch('/updateevent/{id}', [eventController::class, 'update'])->name('event.update');
     Route::delete('/deleteevent/{id}', [eventController::class, 'delete'])->name('event.delete');

@@ -7,7 +7,7 @@
       @csrf
       <div class="mb-3">
         <label class="visually-hidden" for="email">Email address</label>
-        <input class="form-control form-control-user" value="{{ old('email') }}" type="email" id="email" placeholder="Enter Email Address..." name="email" required autofocus>
+        <input class="form-control form-control-user" value="{{ old('email') }}" type="email" id="email" placeholder="Enter Email Address..." name="email" autocomplete="username" required autofocus>
       </div>
       <button class="btn btn-primary d-block btn-user w-100" type="submit">Next</button>
     </form>
@@ -17,11 +17,11 @@
       @csrf
       <div class="mb-3">
         <label class="visually-hidden" for="email">Email address</label>
-        <input class="form-control form-control-user" value="{{ session('login_email') }}" type="email" id="email" name="email" required readonly>
+        <input class="form-control form-control-user" value="{{ session('login_email') }}" type="email" id="email" name="email" autocomplete="username" required readonly>
       </div>
       <div class="mb-3">
         <label class="visually-hidden" for="password">Password</label>
-        <input class="form-control form-control-user" type="password" id="password" placeholder="Password" name="password" required autofocus>
+        <input class="form-control form-control-user" type="password" id="password" placeholder="Password" name="password" autocomplete="current-password" required autofocus>
       </div>
       <button class="btn btn-primary d-block btn-user w-100" type="submit">Login</button>
     </form>

@@ -72,8 +72,8 @@ class DtrTest extends TestCase
 
         $this->actingAsAdmin();
 
-        $this->get('/dtr')->assertOk()->assertSee('Liza Garcia');
-        $this->get("/dtr/{$employee->id}?month=2025-03")->assertOk()->assertSee('March 2025')->assertSee('08:10 AM')->assertSee('0h 10m');
+        $this->get('/dtr')->assertOk()->assertSee('Garcia, Liza');
+        $this->get("/dtr/{$employee->id}?month=2025-03")->assertOk()->assertSee('March 2025')->assertSee('8:10')->assertSee('0h 10m');
         $this->get("/dtr/{$employee->id}/print?month=2025-03")->assertOk()->assertSee('Daily Time Record')->assertSee('Liza Garcia');
         $this->get("/dtr/{$employee->id}?month=nonsense")->assertOk()->assertSee(now()->format('F Y'));
         $this->get('/dtr/9999999')->assertNotFound();

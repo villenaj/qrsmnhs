@@ -1,17 +1,18 @@
 {{-- "Add employee" pop-up. --}}
-<div class="modal fade" role="dialog" tabindex="-1" id="modal-1" aria-labelledby="addEmployeeLabel">
-  <div class="modal-dialog modal-dialog-scrollable" role="document">
+<div class="modal fade" tabindex="-1" id="modal-1" aria-labelledby="addEmployeeLabel" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable modal-fullscreen-sm-down" role="document">
     <div class="modal-content">
       <div class="modal-header">
-        <h4 class="modal-title" id="addEmployeeLabel">Add Employee</h4>
+        <h4 class="modal-title" id="addEmployeeLabel">Add employee</h4>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
       <div class="modal-body text-start">
         @include('partials.errors', ['bag' => 'addEmployee'])
         <form method="post" action="{{ route('saveEmployee') }}" accept-charset="utf-8" id="addEmployee" enctype="multipart/form-data">
           @csrf
+          <div class="row g-3">
           @foreach ($fields as $field)
-            <div class="mb-3">
+            <div class="{{ $field['type'] === 'file' ? 'col-12' : 'col-md-6' }}">
               <label class="form-label" for="add-{{ $field['name'] }}">{{ $field['label'] }}</label>
               @if ($field['type'] == 'select')
                 <select class="form-select" id="add-{{ $field['name'] }}" name="{{ $field['name'] }}" @if (!empty($field['required'])) required @endif>
@@ -30,11 +31,12 @@
               @endif
             </div>
           @endforeach
+          </div>
         </form>
       </div>
       <div class="modal-footer">
-        <button class="btn btn-light" type="button" data-bs-dismiss="modal">Close</button>
-        <button class="btn btn-primary" type="submit" form="addEmployee">Add</button>
+        <button class="btn btn-light" type="button" data-bs-dismiss="modal">Cancel</button>
+        <button class="btn btn-primary" type="submit" form="addEmployee"><i class="fas fa-plus me-1"></i> Add employee</button>
       </div>
     </div>
   </div>

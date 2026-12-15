@@ -5,8 +5,10 @@
   <title>DTR – {{ $record['employee']->firstname }} {{ $record['employee']->lastname }} – {{ $record['month']->format('F Y') }}</title>
   <link rel="icon" href="{{ url('logosmnhs.png') }}">
   <link rel="stylesheet" href="/assets/bootstrap/css/bootstrap.min.css">
+  <link rel="stylesheet" href="/assets/css/app.css?v=3">
   <style>
-    body { margin: 24px; font-size: 13px; }
+    body { margin: 24px; font-size: 13px; color: #000; }
+    .text-muted, .dtr-table td, .dtr-stats .label, .dtr-stats .value { color: #000 !important; }
     .toolbar { margin-bottom: 16px; }
     .dtr-table td, .dtr-table th { padding: 2px 6px; }
     .signatures { display: flex; gap: 48px; margin-top: 48px; }

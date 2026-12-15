@@ -4,40 +4,41 @@
 
 <!-- Edit Modal -->
 <div class="modal fade text-start" id="edit{{ $employee->id }}" tabindex="-1" aria-labelledby="editLabel{{ $employee->id }}" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-scrollable">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable modal-fullscreen-sm-down">
     <div class="modal-content">
       <form method="POST" action="{{ route('employee.update', $employee->id) }}" enctype="multipart/form-data">
         @csrf
         @method('PATCH')
         <div class="modal-header">
-          <h5 class="modal-title" id="editLabel{{ $employee->id }}">Edit Employee</h5>
+          <h5 class="modal-title" id="editLabel{{ $employee->id }}">Edit {{ $employee->firstname }} {{ $employee->lastname }}</h5>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <div class="modal-body">
           @if ($useOld)
             @include('partials.errors', ['bag' => 'editEmployee'])
           @endif
-          <div class="mb-3">
+          <div class="row g-3">
+          <div class="col-md-6">
             <label class="form-label" for="id{{ $employee->id }}">ID Number</label>
             <input class="form-control" id="id{{ $employee->id }}" name="id" value="{{ $val('id') }}" required minlength="7" maxlength="7" inputmode="numeric">
           </div>
-          <div class="mb-3">
+          <div class="col-md-6">
             <label class="form-label" for="firstname{{ $employee->id }}">First name</label>
             <input class="form-control" id="firstname{{ $employee->id }}" name="firstname" value="{{ $val('firstname') }}" required>
           </div>
-          <div class="mb-3">
+          <div class="col-md-6">
             <label class="form-label" for="middlename{{ $employee->id }}">Middle name</label>
             <input class="form-control" id="middlename{{ $employee->id }}" name="middlename" value="{{ $val('middlename') }}">
           </div>
-          <div class="mb-3">
+          <div class="col-md-6">
             <label class="form-label" for="lastname{{ $employee->id }}">Last name</label>
             <input class="form-control" id="lastname{{ $employee->id }}" name="lastname" value="{{ $val('lastname') }}" required>
           </div>
-          <div class="mb-3">
+          <div class="col-md-6">
             <label class="form-label" for="age{{ $employee->id }}">Age</label>
             <input class="form-control" type="number" id="age{{ $employee->id }}" name="age" value="{{ $val('age') }}" required min="18" max="70">
           </div>
-          <div class="mb-3">
+          <div class="col-md-6">
             <label class="form-label" for="position{{ $employee->id }}">Position</label>
             <select class="form-select" id="position{{ $employee->id }}" name="position" required>
               @foreach ($positions as $position)
@@ -45,23 +46,23 @@
               @endforeach
             </select>
           </div>
-          <div class="mb-3">
+          <div class="col-md-6">
             <label class="form-label" for="birthday{{ $employee->id }}">Birthday</label>
             <input class="form-control" type="date" id="birthday{{ $employee->id }}" name="birthday" value="{{ $useOld ? old('birthday') : \Illuminate\Support\Carbon::parse($employee->birthday)->format('Y-m-d') }}" required>
           </div>
-          <div class="mb-3">
+          <div class="col-md-6">
             <label class="form-label" for="startdate{{ $employee->id }}">Start date</label>
             <input class="form-control" type="date" id="startdate{{ $employee->id }}" name="startdate" value="{{ $useOld ? old('startdate') : \Illuminate\Support\Carbon::parse($employee->startdate)->format('Y-m-d') }}" required>
           </div>
-          <div class="mb-3">
+          <div class="col-md-6">
             <label class="form-label" for="email{{ $employee->id }}">Email</label>
             <input class="form-control" type="email" id="email{{ $employee->id }}" name="email" value="{{ $val('email') }}" required>
           </div>
-          <div class="mb-3">
+          <div class="col-md-6">
             <label class="form-label" for="phone{{ $employee->id }}">Phone</label>
             <input class="form-control" type="tel" id="phone{{ $employee->id }}" name="phone" value="{{ $val('phone') }}" required minlength="11" maxlength="11" inputmode="numeric">
           </div>
-          <div class="mb-3">
+          <div class="col-12">
             <label class="form-label" for="image{{ $employee->id }}">Photo</label>
             @if ($employee->photo_url)
               <div class="text-center mb-2">
@@ -71,10 +72,11 @@
             <input class="form-control" type="file" id="image{{ $employee->id }}" name="image" accept="image/*">
             <div class="form-text">Leave empty to keep the current photo.</div>
           </div>
+          </div>
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal"><i class="fa fa-times"></i> Cancel</button>
-          <button type="submit" class="btn btn-success"><i class="fa fa-check-square-o"></i> Update</button>
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-success"><i class="fas fa-check me-1"></i> Save changes</button>
         </div>
       </form>
     </div>
@@ -83,13 +85,13 @@
 
 <!-- Delete Modal -->
 <div class="modal fade" id="delete{{ $employee->id }}" tabindex="-1" aria-labelledby="deleteLabel{{ $employee->id }}" aria-hidden="true">
-  <div class="modal-dialog">
+  <div class="modal-dialog modal-dialog-centered">
     <div class="modal-content">
       <form method="POST" action="{{ route('employee.delete', $employee->id) }}">
         @csrf
         @method('DELETE')
         <div class="modal-header">
-          <h5 class="modal-title" id="deleteLabel{{ $employee->id }}">Remove Employee</h5>
+          <h5 class="modal-title" id="deleteLabel{{ $employee->id }}">Remove employee?</h5>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <div class="modal-body">
@@ -98,8 +100,8 @@
           <p class="text-center text-muted small mb-0">Their attendance records, login and any events they created are removed too.</p>
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal"><i class="fa fa-times"></i> Cancel</button>
-          <button type="submit" class="btn btn-danger"><i class="fa fa-trash"></i> Delete</button>
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-danger"><i class="fas fa-trash me-1"></i> Remove</button>
         </div>
       </form>
     </div>

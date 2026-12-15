@@ -1,114 +1,111 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <title>SMNHS QR Code Attendance</title>
-    <link rel="icon" href="{{ url('logosmnhs.png') }}">
-	<meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, shrink-to-fit=no">
-	<link rel="stylesheet" href="/assets/bootstrap/css/bootstrap.min.css?h=533c8387f24c500d84de071fc73ec933">
-    <link rel="stylesheet" href="/assets/bootstrap/css/formstyle.css">
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Nunito:200,200i,300,300i,400,400i,600,600i,700,700i,800,800i,900,900i">
-    <link rel="stylesheet" href="https://use.fontawesome.com/releases/v5.12.0/css/all.css">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css">
-    <link rel="stylesheet" href="/assets/fonts/fontawesome5-overrides.min.css?h=c2cd6f3f03048985338d131849447f65">
-	<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/2.8.0/Chart.bundle.min.js"></script>
-    
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>@hasSection('title')@yield('title') · @endif SMNHS Attendance</title>
+  <link rel="icon" href="{{ asset('logosmnhs.png') }}">
+  <link rel="stylesheet" href="{{ asset('assets/bootstrap/css/bootstrap.min.css') }}">
+  <link rel="stylesheet" href="https://use.fontawesome.com/releases/v5.12.0/css/all.css">
+  <link rel="stylesheet" href="{{ asset('assets/fonts/fontawesome5-overrides.min.css') }}">
+  <link rel="stylesheet" href="{{ asset('assets/vendor/dataTables.bootstrap5.min.css') }}">
+  <link rel="stylesheet" href="{{ asset('assets/vendor/responsive.bootstrap5.min.css') }}">
+  <link rel="stylesheet" href="{{ asset('assets/css/app.css') }}?v=2">
+  @stack('head')
 </head>
 <body id="page-top">
-    <div id="wrapper">
-      <nav class="navbar navbar-dark align-items-start sidebar sidebar-dark accordion bg-gradient-primary p-0">
-        <div class="container-fluid d-flex flex-column p-0">
-            <a class="navbar-brand d-flex justify-content-center align-items-center sidebar-brand m-0" href="#">
-                <div class="sidebar-brand-icon">
-                <img src="{{ url('logosmnhs.png') }}" alt="..." height="50">
-                </div>
-                <div class="sidebar-brand-text mx-3">
-                    <span>SMNHS</span>
-                </div>
+@auth
+  @php
+    $nav = [
+      ['Dashboard', 'fa-tachometer-alt', '/', request()->is('/')],
+      ["Today's attendance", 'fa-clipboard-check', '/attendance/morning', request()->is('attendance/morning')],
+      ['Monthly attendance', 'fa-calendar-alt', '/attendance/afternoon', request()->is('attendance/afternoon')],
+      ['Daily time records', 'fa-file-alt', '/dtr', request()->is('dtr*')],
+      ['Employees', 'fa-users', '/employee', request()->is('employee*')],
+      ['Events', 'fa-calendar-check', '/event', request()->is('event*')],
+      ['Change password', 'fa-key', route('password.change'), request()->is('account/password')],
+    ];
+  @endphp
+  <div id="wrapper">
+    <nav id="sidebar" class="navbar navbar-dark align-items-start sidebar sidebar-dark bg-gradient-primary p-0" aria-label="Main menu">
+      <div class="container-fluid d-flex flex-column p-0 position-relative">
+        <a class="navbar-brand d-flex justify-content-center align-items-center sidebar-brand m-0" href="/">
+          <span class="sidebar-brand-icon"><img src="{{ asset('logosmnhs.png') }}" alt="" height="44"></span>
+          <span class="sidebar-brand-text mx-3">SMNHS</span>
+        </a>
+        <button type="button" class="btn btn-link text-white sidebar-close" data-sidebar-close aria-label="Close menu">
+          <i class="fas fa-times"></i>
+        </button>
+        <hr class="sidebar-divider my-0">
+        <ul class="navbar-nav text-light w-100">
+          @foreach ($nav as [$label, $icon, $href, $active])
+            <li class="nav-item">
+              <a class="nav-link {{ $active ? 'active' : '' }}" href="{{ $href }}" @if ($active) aria-current="page" @endif>
+                <i class="fas {{ $icon }}"></i><span>{{ $label }}</span>
+              </a>
+            </li>
+          @endforeach
+          <li class="nav-item">
+            <a class="nav-link" href="#logoutModal" data-bs-toggle="modal" role="button">
+              <i class="fas fa-sign-out-alt"></i><span>Log out</span>
             </a>
-            <hr class="sidebar-divider my-0">
-            <ul class="navbar-nav text-light" id="accordionSidebar">
-                @auth
-                    <li class="nav-item">
-                        <a class="nav-link {{ (request()->is('/')) ? 'active' : '' }}" href="/">
-                            <i class="fas fa-tachometer-alt"></i>
-                            <span>Dashboard</span>
-                        </a>
-                    </li>
-                    <li class="nav-item dropdown">
-                        <a class="dropdown-toggle nav-link {{ (request()->is('attendance/morning') || request()->is('attendance/afternoon')) ? 'active' : '' }}" aria-expanded="false" data-bs-toggle="dropdown" href="#">
-                            <i class="fas fa-table"></i>Attendance </a>
-                        <div class="dropdown-menu" style="background: var(--bs-blue);border-style: none;">
-                            <a class="dropdown-item" href="/attendance/morning" style="color: var(--bs-light);">Today: {{ now()->format('F j, Y') }}</a>
-                            <a class="dropdown-item" href="/attendance/afternoon" style="color: var(--bs-light);">Month: {{ now()->format('F') }}</a>
-                        </div>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link {{ (request()->is('employee')) ? 'active' : '' }}" href="/employee">
-                            <i class="fas fa-table"></i>
-                            <span>Employees</span>
-                        </a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link {{ (request()->is('event')) ? 'active' : '' }}" href="/event">
-                            <i class="far fa-calendar-plus"></i>
-                            <span>Events</span>
-                        </a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link {{ request()->is('account/password') ? 'active' : '' }}" href="{{ route('password.change') }}">
-                            <i class="fas fa-key"></i>
-                            <span>Change password</span>
-                        </a>
-                    </li>
-                    <li class="nav-item">
-                      <a class="nav-link" href="#logoutModal" data-bs-toggle="modal">
-                          <i class="fas fa-sign-out-alt"></i>
-                          <span>Logout</span>
-                      </a>
-                    </li>
-                    <div id="logoutModal" class="modal fade" role="dialog" tabindex="-1">
-                        <div class="modal-dialog modal-sm modal-dialog-centered" role="document">
-                            <div class="modal-content">
-                                <div class="modal-header">
-                                    <h5 class="modal-title text-danger">Logout Confirm</h5><button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Close"></button>
-                                </div>
-                                <div class="modal-body text-start">
-                                    <p class="text-dark">Are you sure to logout?</p>
-                                </div>
-                                <div class="modal-footer">
-                                    <button class="btn btn-light" type="button" data-bs-dismiss="modal">Cancel</button>
-                                    <a class="btn btn-danger" href="/logout" type="button">Logout</a>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                @else
-                    <li class="nav-item">
-                        <a class="nav-link" href="/login">
-                            <i class="far fa-user-circle"></i>
-                            <span>Login</span>
-                        </a>
-                    </li>
-                @endauth
-            </ul>
-        </div>
-      </nav>
-
-      <div class="d-flex flex-column" id="content-wrapper">
-        @yield('content')
-        <footer class="bg-white sticky-footer">
-          <div class="container my-auto">
-            <div class="text-center my-auto copyright">
-              <span>Copyright © SMNHS 2022</span>
-            </div>
-          </div>
-        </footer>
+          </li>
+        </ul>
       </div>
-      <a class="border rounded d-inline scroll-to-top" href="#page-top">
-        <i class="fas fa-angle-up"></i>
-      </a>
+    </nav>
+    <div class="sidebar-backdrop" data-sidebar-close></div>
+
+    <div class="d-flex flex-column" id="content-wrapper">
+      <header class="app-topbar bg-white shadow-sm sticky-top d-flex align-items-center px-2 px-md-4">
+        <button type="button" class="btn btn-link sidebar-open d-md-none" data-sidebar-open aria-controls="sidebar" aria-expanded="false" aria-label="Open menu">
+          <i class="fas fa-bars"></i>
+        </button>
+        <span class="app-title text-truncate">
+          <span class="d-none d-sm-inline">SMNHS QR Code Attendance</span>
+          <span class="d-sm-none">SMNHS Attendance</span>
+        </span>
+        <span class="ms-auto small text-muted text-truncate d-none d-sm-inline" style="max-width: 40%;">
+          <i class="fas fa-user-circle me-1"></i>{{ auth()->user()->username }}
+        </span>
+      </header>
+
+      <main class="container-fluid py-4 px-3 px-md-4 flex-grow-1">
+        @yield('content')
+      </main>
+
+      <footer class="app-footer text-center bg-white">
+        © {{ now()->year }} Sta. Margarita National High School
+      </footer>
     </div>
+  </div>
+
+  <div id="logoutModal" class="modal fade" tabindex="-1" aria-labelledby="logoutLabel" aria-hidden="true">
+    <div class="modal-dialog modal-sm modal-dialog-centered">
+      <form class="modal-content" method="POST" action="{{ route('logout') }}">
+        @csrf
+        <div class="modal-header">
+          <h5 class="modal-title" id="logoutLabel">Log out?</h5>
+          <button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">You'll need your password to sign in again.</div>
+        <div class="modal-footer">
+          <button class="btn btn-light" type="button" data-bs-dismiss="modal">Cancel</button>
+          <button class="btn btn-danger" type="submit">Log out</button>
+        </div>
+      </form>
+    </div>
+  </div>
+@else
+  @yield('content')
+@endauth
+
+  <script src="{{ asset('assets/vendor/jquery.min.js') }}"></script>
+  <script src="{{ asset('assets/vendor/bootstrap.bundle.min.js') }}"></script>
+  <script src="{{ asset('assets/vendor/jquery.dataTables.min.js') }}"></script>
+  <script src="{{ asset('assets/vendor/dataTables.bootstrap5.min.js') }}"></script>
+  <script src="{{ asset('assets/vendor/dataTables.responsive.min.js') }}"></script>
+  <script src="{{ asset('assets/vendor/responsive.bootstrap5.min.js') }}"></script>
+  <script src="{{ asset('assets/js/app.js') }}?v=2"></script>
+  @stack('scripts')
 </body>
 </html>

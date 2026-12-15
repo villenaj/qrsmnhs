@@ -51,7 +51,13 @@ class LoginTest extends TestCase
 
     public function test_logout_ends_the_session(): void
     {
-        $this->actingAsAdmin()->get('/logout')->assertRedirect('/login');
+        $this->actingAsAdmin()->post('/logout')->assertRedirect('/login');
         $this->get('/')->assertRedirect('/login');
+    }
+
+    public function test_logout_needs_a_form_post(): void
+    {
+        // A link or image on another site can't sign the administrator out.
+        $this->actingAsAdmin()->get('/logout')->assertMethodNotAllowed();
     }
 }

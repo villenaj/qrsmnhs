@@ -16,26 +16,46 @@ use Carbon\Carbon;
 class attendController extends Controller
 {
     //
+    /**
+     * Today's scans.
+     */
     public function morning() {
-        $today = date('Y-m-d');
-        $mornings = attendance::where('date', $today)->get();
-        $employees = [];
-        foreach ($mornings as $morning) {
-            $employee = employee::where('id', $morning->idemp)->first();
-            $employees[] = $employee;
-        }
-        return view('/attendance/morning')->with('mornings', $mornings)->with('employees', $employees);
+        $today = Carbon::today();
+
+        return view('attendance.list', [
+            'title' => "Today's attendance",
+            'subtitle' => $today->format('l, F j, Y'),
+            'rows' => $this->scans()->whereDate('a.date', $today)->orderBy('e.lastname')->orderBy('e.firstname')->get(),
+            'showDate' => false,
+            'month' => null,
+        ]);
     }
 
-    public function afternoon() {
-        $current_month = date('Y-m');
-        $afternoons = attendance::where('date', 'LIKE', "$current_month%")->get();
-        $employees = [];
-        foreach ($afternoons as $afternoon) {
-            $employee = employee::where('id', $afternoon->idemp)->first();
-            $employees[] = $employee;
-        }
-        return view('/attendance/afternoon')->with('afternoons', $afternoons)->with('employees', $employees);
+    /**
+     * Every scan in a month (?month=YYYY-MM, default this month).
+     */
+    public function afternoon(Request $request) {
+        $month = $this->month($request);
+
+        return view('attendance.list', [
+            'title' => 'Monthly attendance',
+            'subtitle' => $month->format('F Y'),
+            'rows' => $this->scans()
+                ->whereYear('a.date', $month->year)
+                ->whereMonth('a.date', $month->month)
+                ->orderByDesc('a.date')
+                ->orderBy('e.lastname')
+                ->orderBy('e.firstname')
+                ->get(),
+            'showDate' => true,
+            'month' => $month->format('Y-m'),
+        ]);
+    }
+
+    private function scans() {
+        return DB::table('attendances as a')
+            ->join('employees as e', 'a.idemp', '=', 'e.id')
+            ->select('a.date', 'a.amin', 'a.amout', 'a.pmin', 'a.pmout', 'e.id as idemp', 'e.firstname', 'e.lastname');
     }
 
     public function dtr(Request $request) {
@@ -87,7 +107,7 @@ class attendController extends Controller
                 $entries[] = [
                     'name' => $row->firstname . ' ' . $row->lastname,
                     'status' => $status,
-                    'time' => date('h:i:s A', strtotime($row->$column)),
+                    'time' => date('g:i A', strtotime($row->$column)),
                 ];
             }
         }
@@ -103,6 +123,8 @@ class attendController extends Controller
             ->join('employees as e', 'a.idemp', '=', 'e.id')
             ->whereDate('a.date', date('Y-m-d'))
             ->select('a.amin', 'a.pmin', 'e.firstname', 'e.lastname')
+            ->orderBy('e.lastname')
+            ->orderBy('e.firstname')
             ->get();
 
         return view('partials.attendancestatus')->with('rows', $rows);

@@ -1,68 +1,80 @@
 @extends('layout')
+@section('title', 'Manage events')
 @section('content')
-
-<div class="container-fluid">
-    <h3 class="text-dark mb-4" style="margin-top: 20px;">All Events</h3>
-    @if (session('message'))
-      <div class="alert alert-success">{{ session('message') }}</div>
-    @endif
-    <div class="card shadow">
-      <div class="card-header py-3">
-        <p class="text-primary m-0 fw-bold">Events Info
-          <button type="button" data-bs-toggle="modal" data-bs-target="#modal-1" class="btn btn-primary pull-right"><i class="fa fa-plus"></i> Events</button>
-        </p>
-      </div>
-      <div class="card-body">
-      <div class="table-responsive table mt-2" id="employeeTable" role="grid" aria-describedby="dataTable_info">
-          <table class="table my-0" id="eventHeader">
-            <thead>
-              <tr>
-                <th>Title</th>
-                <th>Description</th>
-                <th>Who</th>
-                <th>Location</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              @foreach($events as $event)
-                <tr>
-                  <td>{{ $event->title }}</td>
-                  <td>{{ $event->description }}</td>
-                  <td>{{ $event->who }}</td>
-                  <td>{{ $event->location }}</td>
-                  <td>
-                    <button class="btn btn-success" type="button" data-bs-target="#edit{{$event->id}}" data-bs-toggle="modal" style="margin: 10px;">
-                      <i class="fa fa-edit"></i>
-                    </button>
-                    <button class="btn btn-danger" type="button" data-bs-target="#delete{{$event->id}}" data-bs-toggle="modal" style="margin: 10px;">
-                      <i class="fa fa-trash"></i>
-                    </button>
-                    @include('event/eventaction')
-                  </td>
-                </tr>
-              @endforeach
-            </tbody>
-          </table>
-        </div>
-        <div class="row">
-          <div class="col-md-6">
-            <div class="text-md-end dataTables_filter" id="dataTable_filter">
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-    @include('event/eventadd')
+<div class="page-header d-flex flex-wrap align-items-center gap-2">
+  <div class="me-auto">
+    <nav aria-label="breadcrumb"><ol class="breadcrumb small mb-1"><li class="breadcrumb-item"><a href="/event">Events</a></li><li class="breadcrumb-item active" aria-current="page">Manage</li></ol></nav>
+    <h1>Manage events</h1>
+  </div>
+  <button type="button" data-bs-toggle="modal" data-bs-target="#modal-1" class="btn btn-primary"><i class="fas fa-plus me-1"></i> Add event</button>
 </div>
-<script>
-  // After a failed save, reopen the form that was being filled in.
-  document.addEventListener('DOMContentLoaded', function () {
-    @if ($errors->addEvent->any())
-      bootstrap.Modal.getOrCreateInstance(document.getElementById('modal-1')).show();
-    @elseif ($errors->editEvent->any() && old('editing'))
-      bootstrap.Modal.getOrCreateInstance(document.getElementById('edit{{ old('editing') }}')).show();
-    @endif
-  });
-</script>
+
+@if (session('message'))
+  <div class="alert alert-success alert-dismissible fade show">
+    {{ session('message') }}
+    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+  </div>
+@endif
+
+<div class="card shadow-sm">
+  <div class="card-body">
+    <table class="table table-striped w-100" id="eventTable">
+      <thead>
+        <tr>
+          <th data-priority="1">Title</th>
+          <th data-priority="3">When</th>
+          <th data-priority="5">Who</th>
+          <th data-priority="4">Location</th>
+          <th data-priority="6">Description</th>
+          <th data-priority="2" class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        @foreach ($events as $event)
+          @php($start = \Illuminate\Support\Carbon::parse($event->start))
+          @php($end = \Illuminate\Support\Carbon::parse($event->end))
+          <tr @class(['text-muted' => $end->isPast()])>
+            <td>
+              {{ $event->title }}
+              @if ($end->isPast())<span class="badge bg-light text-muted border ms-1">Past</span>@endif
+            </td>
+            <td class="text-nowrap" data-order="{{ $start->format('Y-m-d H:i') }}">
+              {{ $start->format('M j, Y') }}<br>
+              <span class="small text-muted">{{ $start->format('g:i A') }} – {{ $start->isSameDay($end) ? $end->format('g:i A') : $end->format('M j, g:i A') }}</span>
+            </td>
+            <td>{{ $event->who }}</td>
+            <td>{{ $event->location }}</td>
+            <td class="small text-break">{{ Str::limit($event->description, 120) }}</td>
+            <td class="actions text-end">
+              <button class="btn btn-sm btn-success" type="button" data-bs-target="#edit{{ $event->id }}" data-bs-toggle="modal" title="Edit" aria-label="Edit {{ $event->title }}"><i class="fas fa-edit"></i></button>
+              <button class="btn btn-sm btn-danger" type="button" data-bs-target="#delete{{ $event->id }}" data-bs-toggle="modal" title="Remove" aria-label="Remove {{ $event->title }}"><i class="fas fa-trash"></i></button>
+            </td>
+          </tr>
+        @endforeach
+      </tbody>
+    </table>
+  </div>
+</div>
+
+@foreach ($events as $event)
+  @include('event/eventaction')
+@endforeach
+@include('event/eventadd')
 @endsection
+
+@push('scripts')
+<script>
+  $('#eventTable').DataTable({
+    order: [],
+    columnDefs: [{ targets: -1, orderable: false, searchable: false }],
+    language: { emptyTable: 'No events yet. Use Add event to create one.' },
+  });
+
+  // After a failed save, reopen the form that was being filled in.
+  @if ($errors->addEvent->any())
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('modal-1')).show();
+  @elseif ($errors->editEvent->any() && old('editing'))
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('edit{{ old('editing') }}')).show();
+  @endif
+</script>
+@endpush

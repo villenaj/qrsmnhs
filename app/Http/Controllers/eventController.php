@@ -19,27 +19,37 @@ class eventController extends Controller
 		'Staff',
 	];
 
-	public function event()
-	{
-		$events = event::orderBy('start')->get();
-
-		// Dates (Y-m-d) that have an event, for the calendar.
-		$eventDates = $events
-			->map(fn ($e) => Carbon::parse($e->start)->format('Y-m-d'))
-			->unique()
-			->values()
-			->all();
-
-		return view('/event')->with('events', $events)->with('eventDates', $eventDates);
-	}
-
 	/**
-	 * Details table for one event, loaded by AJAX on the Events page.
+	 * Upcoming events and a calendar month (?month=YYYY-MM, default this month).
 	 */
-	public function details($id)
+	public function event(Request $request)
 	{
-		$event = event::findOrFail($id);
-		return view('event/details')->with('event', $event);
+		$value = $request->query('month');
+		$month = is_string($value) && preg_match('/^\d{4}-\d{2}$/', $value)
+			? Carbon::createFromFormat('Y-m-d', "$value-01")->startOfDay()
+			: Carbon::today()->startOfMonth();
+
+		$upcoming = event::where('end', '>=', Carbon::now())->orderBy('start')->get();
+
+		// Titles of the events on each day of the calendar month (Y-m-d => [titles]).
+		$calendar = [];
+		$inMonth = event::where('start', '<=', $month->copy()->endOfMonth())
+			->where('end', '>=', $month)
+			->orderBy('start')
+			->get();
+		foreach ($inMonth as $event) {
+			$day = Carbon::parse($event->start)->startOfDay()->max($month);
+			$last = Carbon::parse($event->end)->startOfDay()->min($month->copy()->endOfMonth());
+			for (; $day->lte($last); $day->addDay()) {
+				$calendar[$day->format('Y-m-d')][] = $event->title;
+			}
+		}
+
+		return view('event', [
+			'upcoming' => $upcoming,
+			'month' => $month,
+			'calendar' => $calendar,
+		]);
 	}
 
 	public function saveEvent(Request $request)
@@ -81,10 +91,15 @@ class eventController extends Controller
 
 	public function modify()
 	{
+		// Upcoming first (soonest at the top), then past events, most recent first.
+		$now = Carbon::now();
 		$events = event::orderBy('start')->get();
+		$events = $events->filter(fn ($e) => Carbon::parse($e->end)->gte($now))
+			->concat($events->filter(fn ($e) => Carbon::parse($e->end)->lt($now))->reverse())
+			->values();
 		$fields = [
 			['label' => 'Title', 'type' => 'text', 'name' => 'title', 'required' => true],
-			['label' => 'Description', 'type' => 'text', 'name' => 'description', 'required' => true],
+			['label' => 'Description', 'type' => 'textarea', 'name' => 'description', 'required' => true],
 			['label' => 'Who', 'type' => 'select', 'name' => 'who', 'required' => true, 'options' => self::AUDIENCES],
 			['label' => 'Start date', 'type' => 'date', 'name' => 'startdate', 'required' => true, 'min' => now()->format('Y-m-d')],
 			['label' => 'Start time', 'type' => 'time', 'name' => 'starttime', 'required' => true],

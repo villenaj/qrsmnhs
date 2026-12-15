@@ -82,22 +82,29 @@ class EventTest extends TestCase
         $this->assertNull(event::find($event->id));
     }
 
-    public function test_event_details_and_missing_event(): void
+    public function test_events_page_lists_upcoming_events_and_calendar(): void
     {
         $admin = $this->makeAdmin();
-        $event = $this->makeEvent($admin->idemp, ['title' => 'Science fair']);
+        $this->makeEvent($admin->idemp, ['title' => 'Science fair', 'start' => '2030-01-10 09:00:00', 'end' => '2030-01-11 11:00:00']);
+        $this->makeEvent($admin->idemp, ['title' => 'Old assembly', 'start' => '2020-01-10 09:00:00', 'end' => '2020-01-10 11:00:00']);
 
-        $this->actingAsAdmin($admin)->get("/event/details/{$event->id}")->assertOk()->assertSee('Science fair');
-        $this->get('/event/details/999')->assertNotFound();
+        $this->actingAsAdmin($admin)->get('/event')
+            ->assertOk()
+            ->assertSee('Science fair')
+            ->assertDontSee('Old assembly');
+
+        // Both days of a two-day event are marked on that month's calendar.
+        $page = $this->get('/event?month=2030-01')->assertOk()->assertSee('January 2030')->getContent();
+        $this->assertSame(2, substr_count($page, 'title="Science fair"'));
     }
 
     public function test_event_text_is_escaped(): void
     {
         $admin = $this->makeAdmin();
-        $event = $this->makeEvent($admin->idemp, ['title' => '<script>alert(1)</script>']);
+        $this->makeEvent($admin->idemp, ['title' => '<script>alert(1)</script>']);
 
-        $this->actingAsAdmin($admin)->get("/event/details/{$event->id}")
-            ->assertDontSee('<script>alert(1)</script>', false);
+        $this->actingAsAdmin($admin)->get('/event')->assertDontSee('<script>alert(1)</script>', false);
+        $this->get('/event/eventmodify')->assertDontSee('<script>alert(1)</script>', false);
     }
 
     public function test_invalid_events_are_refused_with_messages(): void

@@ -28,7 +28,6 @@ class AccessControlTest extends TestCase
             ['get', '/dtr/1000001/print'],
             ['get', '/event'],
             ['get', '/event/eventmodify'],
-            ['get', '/event/details/1'],
             ['post', '/savingevent'],
             ['patch', '/updateevent/1'],
             ['delete', '/deleteevent/1'],

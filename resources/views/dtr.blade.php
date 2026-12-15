@@ -1,81 +1,87 @@
 @extends('layout')
+@section('title', 'Daily time records')
 @section('content')
-<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-<link rel="stylesheet" type="text/css" href="https://cdn.datatables.net/1.13.1/css/jquery.dataTables.min.css"/>
-<script type="text/javascript" src="https://cdn.datatables.net/1.13.1/js/jquery.dataTables.min.js"></script>
+<div class="page-header">
+  <h1>Daily time records</h1>
+  <p class="subtitle">Each employee's month: scans, late arrivals, undertime and absences.</p>
+</div>
 
-<div id="content">
-  <div class="container-fluid">
-    <h3 class="text-dark mb-4" style="margin-top: 20px;">Daily Time Record</h3>
-    <div class="card shadow">
-      <div class="card-header py-3 d-flex align-items-center gap-3">
-        <p class="text-primary m-0 fw-bold me-auto">Select Employee</p>
-        <label class="m-0" for="dtr-month">Month</label>
-        <input class="form-control form-control-sm" style="width: auto;" type="month" id="dtr-month" value="{{ $month }}" max="{{ now()->format('Y-m') }}">
+<div class="card shadow-sm mb-4">
+  <div class="card-body">
+    <form class="row g-3 align-items-end" id="dtr-form" method="GET" action="/dtr" onsubmit="return false;">
+      <div class="col-md-7 col-lg-6">
+        <label class="form-label" for="dtr-employee">Employee</label>
+        <select class="form-select" id="dtr-employee" name="employee">
+          <option value="">Choose an employee…</option>
+          @foreach ($emps as $emp)
+            <option value="{{ $emp->id }}" @selected((string) request('employee') === (string) $emp->id)>{{ $emp->lastname }}, {{ $emp->firstname }} · {{ $emp->id }}</option>
+          @endforeach
+        </select>
       </div>
-      <div class="card-body">
-        <div class="table-responsive table mt-2">
-          <table class="table my-0" id="selectEmployee">
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Employee ID</th>
-                <th>Position</th>
-                <th>Email</th>
-              </tr>
-            </thead>
-            <tbody>
-              @foreach ($emps as $emp)
-                <tr class="clickable-row" data-id="{{ $emp->id }}" style="cursor: pointer;" tabindex="0">
-                  <td>@include('partials.avatar', ['employee' => $emp]){{ $emp->firstname }} {{ $emp->lastname }}</td>
-                  <td>{{ $emp->id }}</td>
-                  <td>{{ $emp->position }}</td>
-                  <td>{{ $emp->email }}</td>
-                </tr>
-              @endforeach
-            </tbody>
-          </table>
-        </div>
+      <div class="col-sm-6 col-md-5 col-lg-3">
+        <label class="form-label" for="dtr-month">Month</label>
+        <input class="form-control" type="month" id="dtr-month" name="month" value="{{ $month }}" max="{{ now()->format('Y-m') }}" placeholder="YYYY-MM" pattern="\d{4}-\d{2}">
       </div>
-    </div>
+      <div class="col-sm-6 col-lg-3 d-flex gap-2">
+        <button type="button" class="btn btn-outline-secondary flex-fill" id="dtr-prev"><i class="fas fa-chevron-left me-1"></i> Previous</button>
+        <button type="button" class="btn btn-outline-secondary flex-fill" id="dtr-next">Next <i class="fas fa-chevron-right ms-1"></i></button>
+      </div>
+    </form>
   </div>
+</div>
 
-  <div class="container-fluid mt-4">
-    <div class="card shadow">
-      <div class="card-header py-3">
-        <p class="text-primary m-0 fw-bold">Time Record</p>
-      </div>
-      <div class="card-body" id="dtr-record">
-        <p class="text-muted mb-0">Select an employee above to see their record for the month.</p>
-      </div>
-    </div>
+<div class="card shadow-sm">
+  <div class="card-body" id="dtr-record" aria-live="polite">
+    <div class="empty-state"><i class="fas fa-file-alt"></i>Choose an employee to see their record.</div>
   </div>
-
-  <script>
-    $(document).ready(function () {
-      $('#selectEmployee').DataTable();
-
-      let selected = null;
-
-      function load() {
-        if (!selected) return;
-        $('#dtr-record').html('<p class="text-muted mb-0">Loading…</p>');
-        $.get('/dtr/' + encodeURIComponent(selected), { month: $('#dtr-month').val() })
-          .done(function (html) { $('#dtr-record').html(html); })
-          .fail(function () { $('#dtr-record').html('<p class="text-danger mb-0">Could not load the record. Refresh the page and try again.</p>'); });
-      }
-
-      // Delegated, so it also works on rows DataTables pages in later.
-      $('#selectEmployee tbody').on('click keydown', '.clickable-row', function (e) {
-        if (e.type === 'keydown' && e.key !== 'Enter') return;
-        selected = $(this).data('id');
-        $('.clickable-row').removeClass('table-active');
-        $(this).addClass('table-active');
-        load();
-      });
-
-      $('#dtr-month').on('change', load);
-    });
-  </script>
 </div>
 @endsection
+
+@push('scripts')
+<script>
+  (function () {
+    const employee = document.getElementById('dtr-employee');
+    const month = document.getElementById('dtr-month');
+    const record = document.getElementById('dtr-record');
+    const thisMonth = month.max;
+    let request = 0;
+
+    function load() {
+      const id = employee.value;
+      // Keep the choice in the address, so refresh and bookmarks show the same record.
+      const params = new URLSearchParams({ month: month.value });
+      if (id) params.set('employee', id);
+      history.replaceState(null, '', '/dtr?' + params);
+      document.getElementById('dtr-next').disabled = month.value >= thisMonth;
+
+      if (!id) {
+        record.innerHTML = '<div class="empty-state"><i class="fas fa-file-alt"></i>Choose an employee to see their record.</div>';
+        return;
+      }
+      const mine = ++request;
+      record.innerHTML = '<div class="empty-state"><span class="spinner-border spinner-border-sm me-2"></span>Loading…</div>';
+      fetch('/dtr/' + encodeURIComponent(id) + '?month=' + encodeURIComponent(month.value), { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+        .then(function (html) { if (mine === request) record.innerHTML = html; })
+        .catch(function () {
+          if (mine === request) record.innerHTML = '<div class="alert alert-danger mb-0">Could not load the record. Refresh the page and try again.</div>';
+        });
+    }
+
+    function shift(by) {
+      const [y, m] = month.value.split('-').map(Number);
+      const d = new Date(y, m - 1 + by, 1);
+      const value = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+      if (value > thisMonth) return;
+      month.value = value;
+      load();
+    }
+
+    employee.addEventListener('change', load);
+    month.addEventListener('change', function () { if (month.value) load(); });
+    document.getElementById('dtr-prev').addEventListener('click', function () { shift(-1); });
+    document.getElementById('dtr-next').addEventListener('click', function () { shift(1); });
+    load();
+  })();
+</script>
+@endpush
