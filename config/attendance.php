@@ -29,6 +29,15 @@ return [
     ],
 
     // Working days: 1 = Monday ... 7 = Sunday.
+    /*
+    | For the office hours: arrivals up to this many minutes late aren't counted
+    | as late, and an optional latest time in for flexible hours (e.g. 09:00).
+    | Other schedules set their own on the Schedules page.
+    */
+    'grace_minutes' => (int) env('ATTENDANCE_GRACE_MINUTES', 0),
+
+    'flex_until' => env('ATTENDANCE_FLEX_UNTIL'),
+
     'workdays' => array_map('intval', explode(',', env('ATTENDANCE_WORKDAYS', '1,2,3,4,5'))),
 
     // Dates (YYYY-MM-DD, comma-separated) that are not working days, such as

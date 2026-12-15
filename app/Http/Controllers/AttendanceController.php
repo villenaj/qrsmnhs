@@ -261,6 +261,12 @@ class AttendanceController extends Controller
         return view('my-dtr', [
             'record' => $dtr->month($employee, $month->year, $month->month),
             'leaves' => $this->leavesFor($employee->id, $month),
+            // Waiting requests, and ones decided in the last 60 days.
+            'requests' => \App\Models\LeaveRequest::where('idemp', $employee->id)
+                ->where(fn ($q) => $q->where('status', \App\Models\LeaveRequest::PENDING)->orWhere('updated_at', '>=', now()->subDays(60)))
+                ->latest()
+                ->get(),
+            'leaveTypes' => Leave::TYPES,
         ]);
     }
 

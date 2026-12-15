@@ -8,6 +8,8 @@ use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\EventController;
 use App\Http\Controllers\HolidayController;
 use App\Http\Controllers\LeaveController;
+use App\Http\Controllers\LeaveRequestController;
+use App\Http\Controllers\TwoFactorController;
 use App\Http\Controllers\ScannerDeviceController;
 use App\Http\Controllers\ScheduleController;
 use App\Http\Controllers\UserController;
@@ -22,6 +24,8 @@ Route::view('/privacy', 'privacy')->name('privacy');
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'login'])->name('login');
     Route::post('/login', [AuthController::class, 'authenticate'])->name('login.attempt')->middleware('throttle:login');
+    Route::get('/login/two-factor', [TwoFactorController::class, 'challenge'])->name('login.two-factor');
+    Route::post('/login/two-factor', [TwoFactorController::class, 'verifyChallenge'])->name('login.two-factor.verify')->middleware('throttle:login');
 
     // Registration: an emailed link proves the address before the account is made.
     Route::get('/signup', [AuthController::class, 'signup'])->name('signup');
@@ -47,14 +51,21 @@ Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
 // ---------- Everyone signed in ----------
 
-Route::middleware(['auth', 'active'])->group(function () {
+Route::middleware(['auth', 'active', 'two-factor'])->group(function () {
     Route::get('/account/password', [AuthController::class, 'changePasswordForm'])->name('password.change');
     Route::post('/account/password', [AuthController::class, 'changePassword'])->name('password.change.update');
+    Route::get('/account/two-factor', [TwoFactorController::class, 'show'])->name('two-factor');
+    Route::post('/account/two-factor/start', [TwoFactorController::class, 'start'])->name('two-factor.start');
+    Route::post('/account/two-factor/confirm', [TwoFactorController::class, 'confirm'])->name('two-factor.confirm')->middleware('throttle:login');
+    Route::post('/account/two-factor/disable', [TwoFactorController::class, 'disable'])->name('two-factor.disable');
+    Route::post('/account/two-factor/recovery-codes', [TwoFactorController::class, 'newRecoveryCodes'])->name('two-factor.codes');
 
     // Employees: their own DTR
     Route::get('/my/dtr', [AttendanceController::class, 'myDtr'])->name('my.dtr');
     Route::get('/my/dtr/print', [AttendanceController::class, 'myDtrPrint'])->name('my.dtr.print');
     Route::post('/my/dtr/certify', [AttendanceController::class, 'certify'])->name('my.dtr.certify');
+    Route::post('/my/leave-requests', [LeaveRequestController::class, 'store'])->name('my.leave.store');
+    Route::post('/my/leave-requests/{id}/cancel', [LeaveRequestController::class, 'cancel'])->name('my.leave.cancel');
 
     // ---------- Admins and timekeepers ----------
 
@@ -77,6 +88,9 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('/dtr/{id}/unverify', [AttendanceController::class, 'unverify'])->name('dtr.unverify');
         Route::post('/dtr/{id}/leave', [LeaveController::class, 'store'])->name('leave.store');
         Route::delete('/leave/{leave}', [LeaveController::class, 'destroy'])->name('leave.destroy');
+        Route::get('/leave-requests', [LeaveRequestController::class, 'index'])->name('leave.requests');
+        Route::post('/leave-requests/{id}/approve', [LeaveRequestController::class, 'approve'])->name('leave.requests.approve');
+        Route::post('/leave-requests/{id}/reject', [LeaveRequestController::class, 'reject'])->name('leave.requests.reject');
 
         Route::get('/holidays', [HolidayController::class, 'index'])->name('holidays');
         Route::post('/holidays', [HolidayController::class, 'store'])->name('holidays.store');
@@ -107,6 +121,7 @@ Route::middleware(['auth', 'active'])->group(function () {
 
         Route::get('/users', [UserController::class, 'index'])->name('users');
         Route::patch('/users/{username}', [UserController::class, 'update'])->name('users.update');
+        Route::post('/users/{username}/reset-two-factor', [UserController::class, 'resetTwoFactor'])->name('users.reset-two-factor');
 
         Route::get('/devices', [ScannerDeviceController::class, 'index'])->name('devices');
         Route::post('/devices', [ScannerDeviceController::class, 'store'])->name('devices.store');

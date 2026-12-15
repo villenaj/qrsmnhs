@@ -19,13 +19,13 @@
   <ul class="list-group list-group-flush">
     <li class="list-group-item py-3">
       <div class="fw-bold text-dark">{{ $default->name }} <span class="badge bg-light text-muted border">default</span></div>
-      <div class="small text-muted">{{ $default->hoursLabel() }} · {{ $default->workdaysLabel() }} · for everyone without a schedule. Set on the server (ATTENDANCE_AM_IN and the others).</div>
+      <div class="small text-muted">{{ $default->hoursLabel() }}@if ($default->rulesLabel()) ({{ $default->rulesLabel() }})@endif · {{ $default->workdaysLabel() }} · for everyone without a schedule. Set on the server (ATTENDANCE_AM_IN and the others).</div>
     </li>
     @foreach ($schedules as $schedule)
       <li class="list-group-item py-3 d-flex flex-wrap align-items-center gap-2">
         <div class="me-auto">
           <div class="fw-bold text-dark">{{ $schedule->name }} <span class="badge bg-light text-muted border">{{ $schedule->isStraight() ? 'one shift' : 'morning + afternoon' }}</span></div>
-          <div class="small text-muted">{{ $schedule->hoursLabel() }} · {{ $schedule->workdaysLabel() }} · {{ $schedule->employees_count }} {{ Str::plural('employee', $schedule->employees_count) }}</div>
+          <div class="small text-muted">{{ $schedule->hoursLabel() }}@if ($schedule->rulesLabel()) ({{ $schedule->rulesLabel() }})@endif · {{ $schedule->workdaysLabel() }} · {{ $schedule->employees_count }} {{ Str::plural('employee', $schedule->employees_count) }}</div>
         </div>
         <button type="button" class="btn btn-sm btn-success" data-bs-toggle="modal" data-bs-target="#schedule-{{ $schedule->id }}"><i class="fas fa-edit"></i><span class="visually-hidden">Edit {{ $schedule->name }}</span></button>
         <form method="POST" action="{{ route('schedules.destroy', $schedule->id) }}" onsubmit="return confirm('Remove this schedule?')">
@@ -78,6 +78,16 @@
             <div class="col-6" data-kind="straight"><label class="form-label" for="{{ $id }}-start">Shift starts</label><input class="form-control" type="time" id="{{ $id }}-start" name="shift_start" value="{{ $v('shift_start') }}"></div>
             <div class="col-6" data-kind="straight"><label class="form-label" for="{{ $id }}-end">Shift ends</label><input class="form-control" type="time" id="{{ $id }}-end" name="shift_end" value="{{ $v('shift_end') }}">
               <div class="form-text">Earlier than the start means the next day (night shift).</div></div>
+            <div class="col-6">
+              <label class="form-label" for="{{ $id }}-grace">Grace period (minutes)</label>
+              <input class="form-control" type="number" min="0" max="60" id="{{ $id }}-grace" name="grace_minutes" value="{{ $v('grace_minutes', 0) }}">
+              <div class="form-text">Arriving within this isn't late. Beyond it, lateness counts from the start.</div>
+            </div>
+            <div class="col-6">
+              <label class="form-label" for="{{ $id }}-flex">Flexible: latest time in</label>
+              <input class="form-control" type="time" id="{{ $id }}-flex" name="flex_until" value="{{ $v('flex_until') }}">
+              <div class="form-text">Optional. Staff may arrive any time from the start until this, and work the full hours. Leave empty for fixed hours.</div>
+            </div>
             <div class="col-12">
               <span class="form-label d-block">Working days</span>
               @foreach ($dayNames as $n => $name)

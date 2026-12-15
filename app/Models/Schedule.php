@@ -13,13 +13,19 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * straight: one shift with a time in and a time out. If it ends earlier than it
  *           starts (e.g. 19:00–07:00) it ends the next day; the record belongs
  *           to the day the shift started.
+ *
+ * grace_minutes: arriving up to this many minutes after the start isn't late.
+ *                Beyond it, lateness counts from the scheduled start.
+ * flex_until:    flexible hours. Arrive any time from the start until this time
+ *                and work the scheduled number of hours; late means after this
+ *                time, undertime means fewer hours than scheduled.
  */
 class Schedule extends Model
 {
     public const SPLIT = 'split';
     public const STRAIGHT = 'straight';
 
-    protected $fillable = ['name', 'type', 'am_in', 'am_out', 'pm_in', 'pm_out', 'shift_start', 'shift_end', 'workdays'];
+    protected $fillable = ['name', 'type', 'am_in', 'am_out', 'pm_in', 'pm_out', 'shift_start', 'shift_end', 'workdays', 'grace_minutes', 'flex_until'];
 
     public function employees(): HasMany
     {
@@ -37,6 +43,8 @@ class Schedule extends Model
             'pm_in' => config('attendance.schedule.pm_in'),
             'pm_out' => config('attendance.schedule.pm_out'),
             'workdays' => implode(',', config('attendance.workdays')),
+            'grace_minutes' => (int) config('attendance.grace_minutes'),
+            'flex_until' => config('attendance.flex_until') ?: null,
         ]);
         $schedule->isOfficeDefault = true;
 
@@ -44,6 +52,39 @@ class Schedule extends Model
     }
 
     public bool $isOfficeDefault = false;
+
+    public function isFlexible(): bool
+    {
+        return (bool) $this->flex_until;
+    }
+
+    /**
+     * Minutes late for an arrival, given when lateness starts. Within the grace
+     * period it's 0; beyond it, all the minutes since $start count.
+     */
+    public function lateMinutes(Carbon $start, ?Carbon $arrival): int
+    {
+        if (!$arrival || !$arrival->gt($start)) {
+            return 0;
+        }
+        $minutes = (int) floor($start->diffInMinutes($arrival));
+
+        return $minutes <= (int) $this->grace_minutes ? 0 : $minutes;
+    }
+
+    /** Grace period and flexible hours, for showing with the hours; '' if neither. */
+    public function rulesLabel(): string
+    {
+        $parts = [];
+        if ($this->isFlexible()) {
+            $parts[] = 'flexible: in by ' . $this->flex_until;
+        }
+        if ((int) $this->grace_minutes > 0) {
+            $parts[] = $this->grace_minutes . ' min grace';
+        }
+
+        return implode(', ', $parts);
+    }
 
     public function isStraight(): bool
     {

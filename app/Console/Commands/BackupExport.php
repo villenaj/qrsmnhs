@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Support\Audit;
+use App\Support\BackupCipher;
 use Cloudinary\Cloudinary;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -11,13 +12,15 @@ use Illuminate\Support\Facades\DB;
  * Writes every table to one gzipped JSON file. With --upload, also stores it in
  * Cloudinary as a private file, so a copy exists away from the database server.
  *
+ * With BACKUP_KEY set the file is encrypted (.json.gz.enc); uploading needs it.
+ *
  * On Heroku, schedule it daily with Heroku Scheduler:  php artisan backup:export --upload
  */
 class BackupExport extends Command
 {
     /** In restore order: a table comes after the tables it refers to. */
     public const TABLES = [
-        'schedules', 'employees', 'users', 'attendances', 'events', 'holidays', 'leaves',
+        'schedules', 'employees', 'users', 'attendances', 'events', 'holidays', 'leaves', 'leave_requests',
         'dtr_signoffs', 'scanner_devices', 'scan_logs', 'audit_logs',
     ];
 
@@ -35,14 +38,24 @@ class BackupExport extends Command
             $data['tables'][$table] = DB::table($table)->get()->map(fn ($row) => (array) $row)->all();
         }
 
-        $path = $this->option('path') ?: storage_path('app/backups/backup-' . now()->format('Y-m-d-His') . '.json.gz');
+        $encrypt = BackupCipher::hasKey();
+        if ($this->option('upload') && !$encrypt) {
+            $this->error('Set BACKUP_KEY first (php artisan backup:key): backups are only uploaded encrypted.');
+            return self::FAILURE;
+        }
+
+        $path = $this->option('path') ?: storage_path('app/backups/backup-' . now()->format('Y-m-d-His') . '.json.gz' . ($encrypt ? '.enc' : ''));
         @mkdir(dirname($path), 0700, true);
-        file_put_contents($path, gzencode(json_encode($data, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), 9));
+        $contents = gzencode(json_encode($data, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), 9);
+        file_put_contents($path, $encrypt ? BackupCipher::encrypt($contents) : $contents);
         @chmod($path, 0600);
 
         $counts = collect($data['tables'])->map(fn ($rows) => count($rows));
         $this->info('Backed up ' . $counts->sum() . " rows to $path");
         $this->line($counts->map(fn ($n, $t) => "  $t: $n")->join("\n"));
+        if (!$encrypt) {
+            $this->warn('Not encrypted: BACKUP_KEY is not set. The file holds personal data; keep it private.');
+        }
 
         if ($this->option('upload')) {
             if (!config('services.cloudinary.url')) {
@@ -60,7 +73,7 @@ class BackupExport extends Command
 
         $keep = (int) $this->option('keep');
         if ($keep > 0 && !$this->option('path')) {
-            foreach (glob(storage_path('app/backups/backup-*.json.gz')) as $old) {
+            foreach (glob(storage_path('app/backups/backup-*.json.gz*')) as $old) {
                 if (filemtime($old) < now()->subDays($keep)->getTimestamp()) {
                     unlink($old);
                 }

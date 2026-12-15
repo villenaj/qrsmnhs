@@ -9,7 +9,7 @@
 
 <div class="row g-3 mb-4 small">
   <div class="col-md-4"><div class="p-3 bg-white rounded shadow-sm h-100"><strong>Admin</strong><br>Everything: employees, QR cards, schedules, users, scanner devices and the change history.</div></div>
-  <div class="col-md-4"><div class="p-3 bg-white rounded shadow-sm h-100"><strong>Timekeeper</strong><br>Attendance: corrections, leave, holidays, verifying DTRs, and events. Can view employees.</div></div>
+  <div class="col-md-4"><div class="p-3 bg-white rounded shadow-sm h-100"><strong>Timekeeper</strong><br>Attendance: corrections, leave and leave requests, holidays, verifying DTRs, and events. Can view employees.</div></div>
   <div class="col-md-4"><div class="p-3 bg-white rounded shadow-sm h-100"><strong>Employee</strong><br>Their own DTR only: view, print and certify it.</div></div>
 </div>
 
@@ -42,6 +42,21 @@
                 </select>
                 <button class="btn btn-sm btn-primary" type="submit">Save</button>
               </form>
+              <div class="small mt-1 d-flex flex-wrap align-items-center gap-2">
+                @if ($user->hasTwoFactor())
+                  <span class="text-success"><i class="fas fa-shield-alt"></i> Two-step sign-in on</span>
+                  @unless ($user->is(auth()->user()))
+                    <form method="POST" action="{{ route('users.reset-two-factor', $user->username) }}" onsubmit="return confirm('Reset two-step sign-in for {{ $user->username }}? Do this only after checking it is really them (e.g. they lost their phone). They set it up again at their next sign-in.')">
+                      @csrf
+                      <button class="btn btn-sm btn-link p-0" type="submit">Reset (lost phone)</button>
+                    </form>
+                  @endunless
+                @elseif ($user->mustUseTwoFactor())
+                  <span class="text-warning"><i class="fas fa-exclamation-triangle"></i> Two-step sign-in not set up yet</span>
+                @else
+                  <span class="text-muted">Two-step sign-in off</span>
+                @endif
+              </div>
             </td>
           </tr>
         @endforeach

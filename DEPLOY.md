@@ -30,6 +30,10 @@ Set these in Heroku → Settings → Config Vars (or `heroku config:set NAME=val
 | `ATTENDANCE_*` | Default office hours and workdays for the DTR. See the README. The defaults are 08:00–12:00 and 13:00–17:00, Monday to Friday. Holidays are now added on the Holidays page |
 | `PRIVACY_CONTACT` | **Required**: who staff contact about their personal data, usually the school's data protection officer, e.g. `Juan dela Cruz, Data Protection Officer, dpo@school.edu.ph`. Shown on the privacy notice |
 | `RECORDS_RETENTION` | How long records are kept, completing "Records are kept …". Agree on it with the school; the default text says as long as government record-keeping rules require |
+| `RECORDS_RETENTION_YEARS` | Optional. Years of records to keep; `records:prune` removes older ones. Leave empty until the school decides |
+| `BACKUP_KEY` | **Required for uploaded backups.** Make it with `php artisan backup:key` (locally or `heroku run`), set it here, **and store a copy in the school's password manager**: without it backups can't be restored |
+| `TWO_FACTOR_REQUIRED_ROLES` | Default `Admin`: administrators must set up two-step sign-in at their next sign-in. Add `Timekeeper` to require it for them too |
+| `SESSION_LIFETIME`, `SESSION_EXPIRE_ON_CLOSE` | Defaults 60 minutes idle and sign out when the browser closes. Only set them to change that |
 
 Remove config vars the site no longer uses: `ONESIGNAL_*`, `CLOUDINARY_UPLOAD_PRESET`, `CLOUDINARY_NOTIFICATION_URL`, `CACHE_DRIVER` (now `CACHE_STORE`), `BROADCAST_DRIVER`.
 
@@ -49,7 +53,8 @@ Remove config vars the site no longer uses: `ONESIGNAL_*`, `CLOUDINARY_UPLOAD_PR
   - adds schedules, holidays, leave, DTR sign-off, scanner devices, the scan log and the change history;
   - changes every login whose role isn't Admin to **Employee**;
   - **signs out every scanner phone**: phones now sign in as devices with a setup code, not with an admin's password;
-  - records each offline scan's phone time and clock difference.
+  - records each offline scan's phone time and clock difference;
+  - adds grace periods and flexible hours to schedules, leave requests, and two-step sign-in.
 
 - [ ] Clear the caches: `heroku run php artisan optimize:clear`.
 - [ ] Schedule daily backups: add the Heroku Scheduler add-on (`heroku addons:create scheduler:standard`), open it, and add the job `php artisan backup:export --upload` daily. It needs `CLOUDINARY_URL`. Run it once by hand to check: `heroku run php artisan backup:export --upload`.
@@ -64,6 +69,8 @@ Remove config vars the site no longer uses: `ONESIGNAL_*`, `CLOUDINARY_UPLOAD_PR
 - [ ] Print the QR cards: **Employees → Print all QR cards**. Cards from before the scanner app have no signature, so the scanner rejects them. Cards printed for the scanner app before this update keep working; there's no need to reprint them.
 - [ ] Install the new scanner app build on every gate phone before setting them up. Older builds don't report the phone's clock, so their offline scans are all flagged for checking.
 - [ ] Set up each gate phone: **Scanner devices → Add a device** gives a one-time code. In the scanner app enter the site's https address and the code, then scan a card.
+- [ ] Each administrator: at the first sign-in, the site asks you to set up two-step sign-in. Have an authenticator app ready, and keep the recovery codes somewhere safe.
+- [ ] Check that a backup uploads: `heroku run php artisan backup:export --upload` should say it was uploaded (it refuses without `BACKUP_KEY`).
 - [ ] Give the timekeepers their role on the **Users** page (they first create their login from the sign-in page). Everyone else is an Employee and sees only their own DTR.
 - [ ] Add schedules for staff who don't keep office hours (guards, utility) on the **Schedules** page, and choose them on the Employees page.
 - [ ] Add this year's holidays on the **Holidays** page, or the DTR counts them as absences.

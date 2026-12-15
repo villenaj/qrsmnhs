@@ -48,6 +48,12 @@ class AuthController extends Controller
 				->withErrors(['email' => 'This account is turned off. Ask an administrator if you need access.']);
 		}
 
+		if ($user->hasTwoFactor()) {
+			$request->session()->regenerate();
+
+			return TwoFactorController::startChallenge($request, $user);
+		}
+
 		Auth::login($user);
 		$request->session()->regenerate();
 

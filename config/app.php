@@ -70,6 +70,12 @@ return [
     | and how long attendance records are kept.
     */
     'privacy_contact' => env('PRIVACY_CONTACT'),
+
+    // Encrypts backup files (php artisan backup:key makes one). Keep a copy away from the server.
+    'backup_key' => env('BACKUP_KEY'),
+
+    // Records older than this many years are removed by records:prune. Empty: never.
+    'retention_years' => env('RECORDS_RETENTION_YEARS') !== null && env('RECORDS_RETENTION_YEARS') !== '' ? (int) env('RECORDS_RETENTION_YEARS') : null,
     'records_retention' => env('RECORDS_RETENTION') ?: 'as long as the school must keep personnel and attendance records under DepEd and Civil Service rules',
 
     'timezone' => env('APP_TIMEZONE', 'Asia/Manila'),

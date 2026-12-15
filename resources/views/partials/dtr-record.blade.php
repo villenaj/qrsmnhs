@@ -32,7 +32,7 @@
   </div>
   <div class="text-sm-end">
     <div class="fw-bold text-dark">{{ $record['month']->format('F Y') }}</div>
-    <div class="small text-muted">{{ $s->name }}: {{ $s->hoursLabel() }}, {{ $s->workdaysLabel() }}</div>
+    <div class="small text-muted">{{ $s->name }}: {{ $s->hoursLabel() }}, {{ $s->workdaysLabel() }}@if ($s->rulesLabel()) ({{ $s->rulesLabel() }})@endif</div>
   </div>
   @if ($mode === 'staff')
     <a class="btn btn-outline-primary btn-sm align-self-center" target="_blank" href="{{ route('dtr.print', ['id' => $e->id, 'month' => $monthKey]) }}"><i class="fas fa-print me-1"></i> Print</a>

@@ -39,6 +39,8 @@
         <env name="APP_TIMEZONE" value="Asia/Manila" force="true"/>
         <server name="APP_TIMEZONE" value="Asia/Manila" force="true"/>
         <env name="QR_SECRET" value="test-secret" force="true"/>
+        <!-- Tests that need it turn it on; otherwise every admin test would stop at the setup page. -->
+        <env name="TWO_FACTOR_REQUIRED_ROLES" value="" force="true"/>
         <server name="QR_SECRET" value="test-secret" force="true"/>
         <env name="CLOUDINARY_URL" value="" force="true"/>
         <server name="CLOUDINARY_URL" value="" force="true"/>

@@ -114,4 +114,14 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+
+    /*
+    | Two-step sign-in (an authenticator app code after the password). Roles
+    | listed here must set it up before using the site; others may choose to.
+    | Comma-separated, e.g. "Admin,Timekeeper". Empty: nobody is required.
+    */
+    'two_factor' => [
+        'required_roles' => array_values(array_filter(array_map('trim', explode(',', (string) env('TWO_FACTOR_REQUIRED_ROLES', 'Admin'))))),
+    ],
+
 ];

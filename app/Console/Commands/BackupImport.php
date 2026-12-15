@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Support\Audit;
+use App\Support\BackupCipher;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -12,7 +13,7 @@ use Illuminate\Support\Facades\Schema;
  */
 class BackupImport extends Command
 {
-    protected $signature = 'backup:import {file : The .json.gz file from backup:export} {--force : Don\'t ask for confirmation}';
+    protected $signature = 'backup:import {file : The .json.gz or .json.gz.enc file from backup:export} {--force : Don\'t ask for confirmation}';
 
     protected $description = 'Restore attendance data from a backup file (replaces current data)';
 
@@ -24,7 +25,17 @@ class BackupImport extends Command
             return self::FAILURE;
         }
 
-        $data = json_decode(gzdecode(file_get_contents($file)) ?: '', true);
+        $contents = file_get_contents($file);
+        if (BackupCipher::isEncrypted($contents)) {
+            try {
+                $contents = BackupCipher::decrypt($contents);
+            } catch (\Throwable $e) {
+                $this->error('Can\'t decrypt this backup: set BACKUP_KEY to the key it was made with. (' . $e->getMessage() . ')');
+                return self::FAILURE;
+            }
+        }
+
+        $data = json_decode(@gzdecode($contents) ?: '', true);
         if (!is_array($data) || !isset($data['tables'])) {
             $this->error('That is not a backup made by backup:export.');
             return self::FAILURE;

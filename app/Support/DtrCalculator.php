@@ -121,9 +121,30 @@ class DtrCalculator
         // Whole minutes from $from to $to, or 0 if $to isn't later.
         $gap = fn (?Carbon $from, ?Carbon $to) => $from && $to && $to->gt($from) ? (int) floor($from->diffInMinutes($to)) : 0;
 
-        // Late: arrived after the start of the morning / afternoon. Undertime: left before its end.
-        $day['late'] = $gap($scheduled('am_in'), $day['amin']) + $gap($scheduled('pm_in'), $day['pmin']);
-        $day['undertime'] = $gap($day['amout'], $scheduled('am_out')) + $gap($day['pmout'], $scheduled('pm_out'));
+        // Late: arrived after the start of the morning (or the latest time in, for
+        // flexible hours) or of the afternoon, beyond any grace period.
+        $morningStart = $schedule->isFlexible() ? $scheduled('flex_until') : $scheduled('am_in');
+        $day['late'] = $schedule->lateMinutes($morningStart, $day['amin']) + $schedule->lateMinutes($scheduled('pm_in'), $day['pmin']);
+
+        if ($schedule->isFlexible()) {
+            // Undertime: fewer minutes worked than scheduled for the sessions attended.
+            // Time before the earliest start doesn't count; a session without its out
+            // scan counts in full, as with fixed hours.
+            $required = 0;
+            $worked = 0;
+            foreach ([['amin', 'amout', 'am_in', 'am_out'], ['pmin', 'pmout', 'pm_in', 'pm_out']] as [$in, $out, $from, $to]) {
+                if (!$day[$in]) {
+                    continue;
+                }
+                $span = $gap($scheduled($from), $scheduled($to));
+                $required += $span;
+                $worked += $day[$out] ? $gap($day[$in]->max($scheduled($from)), $day[$out]) : $span;
+            }
+            $day['undertime'] = max(0, $required - $worked);
+        } else {
+            // Undertime: left before the end of the morning / afternoon.
+            $day['undertime'] = $gap($day['amout'], $scheduled('am_out')) + $gap($day['pmout'], $scheduled('pm_out'));
+        }
 
         $isToday = $date->eq($today);
         $state = [];
@@ -178,8 +199,20 @@ class DtrCalculator
         $out = $day['pmout'];
 
         if ($in) {
-            $day['late'] = $in->gt($start) ? (int) floor($start->diffInMinutes($in)) : 0;
-            $day['undertime'] = $out && $out->lt($end) ? (int) floor($out->diffInMinutes($end)) : 0;
+            if ($schedule->isFlexible()) {
+                // Arrive by the latest time in, then work the shift's length.
+                $latest = Carbon::parse($date->toDateString() . ' ' . $schedule->flex_until);
+                if ($latest->lt($start)) {
+                    $latest->addDay();
+                }
+                $day['late'] = $schedule->lateMinutes($latest, $in);
+                $required = (int) floor($start->diffInMinutes($end));
+                $worked = $out && $out->gt($in) ? (int) floor($in->max($start)->diffInMinutes($out)) : $required;
+                $day['undertime'] = max(0, $required - $worked);
+            } else {
+                $day['late'] = $schedule->lateMinutes($start, $in);
+                $day['undertime'] = $out && $out->lt($end) ? (int) floor($out->diffInMinutes($end)) : 0;
+            }
             $totals['present'] += 1;
             $day['status'] = $out || $now->lt($end) ? 'present' : 'present (no time out)';
             $totals['late_minutes'] += $day['late'];

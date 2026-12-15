@@ -46,4 +46,19 @@ class UserController extends Controller
 
 		return back()->with('message', "Saved {$user->username}.");
 	}
+
+	/** For someone who lost their phone and their recovery codes: they set it up again when they next sign in. */
+	public function resetTwoFactor(Request $request, $username)
+	{
+		$user = User::findOrFail($username);
+		if ($user->is($request->user())) {
+			return back()->withErrors(['user' => 'Change your own two-step sign-in on the Two-step sign-in page.']);
+		}
+
+		$user->clearTwoFactor();
+		$user->save();
+		Audit::record('user.two_factor_reset', "Reset {$user->username}'s two-step sign-in", 'user', $user->username);
+
+		return back()->with('message', "Reset {$user->username}'s two-step sign-in. " . ($user->mustUseTwoFactor() ? 'They must set it up again after signing in.' : ''));
+	}
 }

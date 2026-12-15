@@ -14,7 +14,8 @@ use Illuminate\Support\Facades\Validator;
  *
  * Needed for the first admin on a new database: only admins can add employees,
  * and registering needs an employee record, so someone has to start it here.
- * With --reset it also sets a new password for an existing account.
+ * With --reset it also sets a new password for an existing account and resets
+ * its two-step sign-in (for an administrator who lost their phone).
  */
 class CreateAdmin extends Command
 {
@@ -26,7 +27,7 @@ class CreateAdmin extends Command
         {--id= : 7-digit employee ID for a new Employee record (next free ID if left out)}
         {--username= : Login username (taken from the email if left out)}
         {--promote : Make an existing non-administrator employee an Administrator}
-        {--reset : Set a new password if this email already has a login}';
+        {--reset : Set a new password (and reset two-step sign-in) if this email already has a login}';
 
     protected $description = 'Create an administrator account (use for the first admin on a new database)';
 
@@ -93,6 +94,10 @@ class CreateAdmin extends Command
             $user->password = Hash::make($password);
             $user->role = \App\Models\User::ADMIN;
             $user->email_verified_at ??= now();
+            if ($user->exists && $user->hasTwoFactor()) {
+                // Whoever can run this has the server: they set it up again after signing in.
+                $user->clearTwoFactor();
+            }
             $user->save();
         });
 

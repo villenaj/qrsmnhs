@@ -65,6 +65,8 @@ class ScheduleController extends Controller
 			'pm_out' => array_merge($time, ['required_if:type,split']),
 			'shift_start' => array_merge($time, ['required_if:type,straight']),
 			'shift_end' => array_merge($time, ['required_if:type,straight', 'different:shift_start']),
+			'grace_minutes' => ['nullable', 'integer', 'between:0,60'],
+			'flex_until' => $time,
 			'workdays' => ['required', 'array', 'min:1'],
 			'workdays.*' => ['integer', 'between:1,7'],
 		]);
@@ -72,6 +74,16 @@ class ScheduleController extends Controller
 		if ($data['type'] === Schedule::SPLIT
 			&& !($data['am_in'] < $data['am_out'] && $data['am_out'] <= $data['pm_in'] && $data['pm_in'] < $data['pm_out'])) {
 			throw ValidationException::withMessages(['am_in' => 'Morning and afternoon times must be in order within one day.'])->errorBag($bag);
+		}
+
+		$data['grace_minutes'] = (int) ($data['grace_minutes'] ?? 0);
+		$data['flex_until'] = $data['flex_until'] ?? null;
+		if ($data['flex_until'] && $data['type'] === Schedule::SPLIT
+			&& !($data['am_in'] < $data['flex_until'] && $data['flex_until'] < $data['am_out'])) {
+			throw ValidationException::withMessages(['flex_until' => 'The latest time in must be after the morning start and before the morning ends.'])->errorBag($bag);
+		}
+		if ($data['flex_until'] && $data['type'] === Schedule::STRAIGHT && $data['flex_until'] === $data['shift_start']) {
+			throw ValidationException::withMessages(['flex_until' => 'The latest time in must be later than the shift start.'])->errorBag($bag);
 		}
 
 		$days = array_unique(array_map('intval', $data['workdays']));

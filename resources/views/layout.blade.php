@@ -24,6 +24,7 @@
       $nav[] = ['Monthly attendance', 'fa-calendar-alt', '/attendance/afternoon', request()->is('attendance/afternoon')];
       $nav[] = ['Daily time records', 'fa-file-alt', '/dtr', request()->is('dtr*')];
       $nav[] = ['Employees', 'fa-users', '/employee', request()->is('employee*')];
+      $nav[] = ['Leave requests', 'fa-envelope-open-text', route('leave.requests'), request()->is('leave-requests*'), \App\Models\LeaveRequest::pendingCount()];
       $nav[] = ['Holidays', 'fa-umbrella-beach', route('holidays'), request()->is('holidays*')];
       $nav[] = ['Events', 'fa-calendar-check', '/event', request()->is('event*')];
     }
@@ -39,6 +40,7 @@
       $nav[] = ['My DTR', 'fa-user-clock', route('my.dtr'), request()->is('my/*')];
     }
     $nav[] = ['Change password', 'fa-key', route('password.change'), request()->is('account/password')];
+    $nav[] = ['Two-step sign-in', 'fa-shield-alt', route('two-factor'), request()->is('account/two-factor*')];
   @endphp
   <div id="wrapper">
     <nav id="sidebar" class="navbar navbar-dark align-items-start sidebar sidebar-dark bg-gradient-primary p-0" aria-label="Main menu">
@@ -58,9 +60,11 @@
               @continue
             @endif
             @php([$label, $icon, $href, $active] = $item)
+            @php($badge = $item[4] ?? 0)
             <li class="nav-item">
               <a class="nav-link {{ $active ? 'active' : '' }}" href="{{ $href }}" @if ($active) aria-current="page" @endif>
                 <i class="fas {{ $icon }}"></i><span>{{ $label }}</span>
+                @if ($badge)<span class="badge rounded-pill bg-warning text-dark ms-1">{{ $badge }}<span class="visually-hidden"> waiting</span></span>@endif
               </a>
             </li>
           @endforeach

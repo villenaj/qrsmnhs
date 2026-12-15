@@ -17,6 +17,12 @@ This guide is for the people who use the attendance system at school: employees,
 
 **Your DTR.** After signing in you see **My DTR**: every day of the month, with your scan times, late minutes, undertime, absences and leave. Use **Previous** and **Next** to change the month, and **Print** for a paper copy.
 
+**Asking for leave or official business.** On **My DTR**, press **Request leave / OB**. Choose the type, the dates (or a morning or afternoon), and say what it's for. The timekeeper approves it or not, and you get an email either way; you can see the answer on My DTR too. You can cancel a request while it's still waiting. Hand in the signed leave form or travel order as usual.
+
+**Two-step sign-in.** Under **Two-step sign-in** you can make your account safer: after your password, you also type a code from an authenticator app on your phone (Google Authenticator or Microsoft Authenticator, both free). Administrators must use it. When you set it up you get 8 recovery codes: print them or write them down, because they're how you sign in if you lose your phone. If you lose both, ask an administrator to reset it.
+
+**Shared computers.** You're signed out after an hour without activity and when the browser is closed. Still, press **Log out** when you leave a shared computer.
+
 **Something wrong?** If a scan is missing or a day is marked absent when you were on leave or official business, tell the timekeeper. They correct it and the correction shows on your DTR, marked as corrected.
 
 **Certifying.** When a month is over and your DTR is right, press **Certify my DTR**. This is your statement that the record is true. The timekeeper then verifies it.
@@ -40,6 +46,8 @@ The scanner is a phone with the SMNHS Attendance Scanner app. An administrator s
 Sign in and open **Daily time records**. Choose the employee and the month.
 
 **Correcting a day.** Press the pencil at the end of the day's row. Type the right times, and **say why** (for example, "forgot to scan out, confirmed by the principal"). The reason is required. The day is marked as corrected, and the old times, new times, your name and the reason are kept in the change history. For a night shift that ends the next morning, tick **Next day** under the time out.
+
+**Leave requests.** Requests from employees appear under **Leave requests** in the menu, with the number waiting. Check the request (and the signed form, if it's needed), then press **Approve**: it's added to the employee's DTR. Or press **Don't approve…** and give the reason. The employee gets an email either way. You can't decide your own requests. A request for a verified month can't be approved until the month is reopened.
 
 **Leave and official business.** Under the DTR, press **Add** in *Leave and official business*. Choose the type (vacation, sick, official business, travel order and others), the dates, and a half day if it applies. Those days then count as leave, not absent. Remove one with the ✕ if it was entered wrongly. Keep the signed leave forms or travel orders as usual: the system records them, it doesn't replace them.
 
@@ -69,6 +77,10 @@ Deleting is only possible from the *Inactive* tab for someone added by mistake w
 
 **Schedules.** Office hours apply to everyone by default. For staff with other hours, add a schedule: either a *split day* (morning and afternoon) or *one shift* (for example, guards from 7:00 PM to 7:00 AM). Choose the workdays. Then pick the schedule on each employee's record. A schedule in use can't be deleted.
 
+Two optional rules per schedule, following what the school allows:
+- **Grace period**: arriving up to that many minutes after the start isn't counted as late. Beyond it, lateness counts from the start (10 minutes' grace and arriving 12 minutes late is 12 minutes late).
+- **Flexible: latest time in**: for flexible working hours. Staff may arrive any time from the start until this time, and must work the schedule's full hours. Late means arriving after this time; undertime means working fewer hours than scheduled. For example, 7:00–12:00 and 13:00–16:00 with latest time in 9:00: someone arriving at 8:30 works until 17:30.
+
 **Users.** Everyone who made a login is listed. Set each person's role:
 - **Employee**: sees only their own DTR (the normal role).
 - **Timekeeper**: corrections, leave, holidays and verification.
@@ -76,8 +88,12 @@ Deleting is only possible from the *Inactive* tab for someone added by mistake w
 
 You can also disable a login here. The system won't let you remove the last administrator or your own admin access.
 
+The Users page also shows who has two-step sign-in. If someone lost their phone and their recovery codes, check it's really them, then press **Reset (lost phone)**; they set it up again. An administrator who is locked out is reset from the server with `admin:create --reset` (see the README).
+
 **Scanner devices.** To set up a phone: **Add a device**, give it a name like "Main gate", and you get a code. In the scanner app, enter the website address and that code. The code works once, for 15 minutes. If a phone is lost, press **Remove**: it stops working immediately. **New code** sets up a device again (for example, after the app was reinstalled). The page also shows the latest scans from all devices.
 
 **Change history.** Every change made on the site: employees added or edited, cards replaced, corrections, leave, holidays, verifications, role changes, devices and undone scans. Search by name, username or employee ID. Entries can't be changed or deleted.
 
-**Backups** run automatically every day if they were set up as described in DEPLOY.md. If you're responsible for the server, check now and then that they're still running.
+**Backups** run automatically every day if they were set up as described in DEPLOY.md. They're encrypted with a key kept by the school. If you're responsible for the server, check now and then that they're still running.
+
+**Old records** are removed once a year with `records:prune`, if the school has set how long records are kept. See the README.
