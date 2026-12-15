@@ -15,7 +15,7 @@ return new class extends Migration
     {
         Schema::dropIfExists('attendances');
         Schema::create('attendances', function (Blueprint $table) {
-            $table->unsignedBigInteger('idattend')->primary(); // this is the auto-incrementing primary key
+            $table->bigIncrements('idattend');
             $table->date('date')->nullable();
             $table->dateTime('amin')->nullable();
             $table->dateTime('amout')->nullable();

@@ -15,17 +15,17 @@ return new class extends Migration
     {
         Schema::dropIfExists('employees');
         Schema::create('employees', function (Blueprint $table) {
-            $table->unsignedBigInteger('id')->primary(); // this is the auto-incrementing primary key
+            $table->unsignedBigInteger('id')->primary(); // employee ID number, entered manually
             $table->string('firstname');
-            $table->string('middlename');
+            $table->string('middlename')->nullable();
             $table->string('lastname');
             $table->integer('age');
             $table->string('position');
             $table->date('birthday');
             $table->date('startdate');
             $table->string('email');
-            $table->biginteger('phone');
-            $table->string('image');
+            $table->string('phone', 11); // string keeps the leading 0 of 09xx numbers
+            $table->string('image')->nullable();
             $table->timestamps();
         });
     }

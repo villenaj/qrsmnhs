@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Auth;
@@ -136,7 +135,7 @@ class empController extends Controller
 	}
 
 	public function update(Request $request, $id){
-		$employee = employee::find($id);
+		$employee = employee::findOrFail($id);
 		$employee->id = $request->id;
 		$employee->firstname = $request->firstname;
 		$employee->middlename = $request->middlename;
@@ -167,11 +166,13 @@ class empController extends Controller
  
 	public function delete($id)
 	{
-		$employees = employee::find($id);
-		$imageUrl = "$employees->image";
-		$trimmedurl = substr($imageUrl, 12);
-		$publicId = substr($trimmedurl, 0, 20);
-		\Cloudinary::destroy($publicId);
+		$employees = employee::findOrFail($id);
+		if ($employees->image) {
+			// Stored name is "v<10-digit version>-<20-char public id>.<ext>"
+			$trimmedurl = substr($employees->image, 12);
+			$publicId = substr($trimmedurl, 0, 20);
+			Cloudinary::destroy($publicId);
+		}
 		session()->flash('message', "Successfully removed " . $employees->firstname . " " . $employees->lastname);
 		$employees->delete();
   

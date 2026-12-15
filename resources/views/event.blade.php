@@ -2,13 +2,6 @@
 @section('content')
 @include('event/eventscript')
 
-<?php
-  // include the getEventCalendar() function
-  require 'getEventCal.php';
-
-  // generate the calendar HTML
-  $calendar_html = getEventCalendar();
-?>
 
 <div id="content">
   <nav class="navbar navbar-light navbar-expand bg-white shadow mb-4 topbar static-top">
@@ -49,6 +42,7 @@
                       </div>
                     </td>
                   </tr>
+                  <tr>
                     <td>Who</td>
                     <td></td>
                   </tr>
@@ -76,7 +70,7 @@
             <h6 class="text-primary fw-bold m-0">Events Calendar</h6>
           </div>
           <div class="card-body">
-            <?= $calendar_html ?>
+            @include('event/calendar')
           </div>
         </div>
       </div>

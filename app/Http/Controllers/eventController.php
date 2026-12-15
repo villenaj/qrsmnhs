@@ -14,7 +14,23 @@ class eventController extends Controller
     //
     public function event() {
         $events = event::all();
-        return view('/event')->with('events', $events);
+
+        // Dates (Y-m-d) in the current month that have an event, for the calendar.
+        $eventDates = $events
+            ->map(fn ($e) => date('Y-m-d', strtotime($e->start)))
+            ->unique()
+            ->values()
+            ->all();
+
+        return view('/event')->with('events', $events)->with('eventDates', $eventDates);
+    }
+
+    /**
+     * Details table for one event, loaded by AJAX on the Events page.
+     */
+    public function details($id) {
+        $event = event::findOrFail($id);
+        return view('event/details')->with('event', $event);
     }
 
     public function saveEvent(Request $request)
@@ -28,7 +44,7 @@ class eventController extends Controller
 	    $newEvent->start = date('Y-m-d H:i:s', strtotime($request->start . ' ' . $request->starttime));
 	    $newEvent->end = date('Y-m-d H:i:s', strtotime($request->end . ' ' . $request->endtime));
 	    $newEvent->location = $request->location;
-        $newEvent->idemp = $request->session()->get('user')['id'];
+        $newEvent->idemp = $request->session()->get('user')->idemp;
 	    
 	    $newEvent->save();
 
@@ -36,7 +52,7 @@ class eventController extends Controller
 	}
 
 	public function update(Request $request, $id){
-		$event = event::find($id);
+		$event = event::findOrFail($id);
 		$startdate = $request->input('startdate');
     	$starttime = $request->input('starttime');
 
@@ -45,8 +61,8 @@ class eventController extends Controller
 		
 		$event->title = $request->title;
 		$event->description = $request->description;
-		$start = date('Y-m-d H:i:s', strtotime("$startdate $starttime"));
-		$end = date('Y-m-d H:i:s', strtotime("$enddate $endtime"));
+		$event->start = date('Y-m-d H:i:s', strtotime("$startdate $starttime"));
+		$event->end = date('Y-m-d H:i:s', strtotime("$enddate $endtime"));
 		$event->who = $request->who;
 		$event->location = $request->location;
 
@@ -57,7 +73,7 @@ class eventController extends Controller
  
 	public function delete($id)
 	{
-		$events = event::find($id);
+		$events = event::findOrFail($id);
 		$events->delete();
   
 		return redirect('/event/eventmodify');

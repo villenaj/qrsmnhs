@@ -10,7 +10,7 @@
           document.getElementById("txtHint").innerHTML = this.responseText;
         }
       };
-      xmlhttp.open("GET", "/getValue.php?q=" + str, true);
+      xmlhttp.open("GET", "/event/details/" + encodeURIComponent(str), true);
       xmlhttp.send();
     }
   }

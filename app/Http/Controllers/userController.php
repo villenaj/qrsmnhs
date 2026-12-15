@@ -49,8 +49,14 @@ class userController extends Controller
 	    $user = user::where(['email' => $email])->first();
 
 		if ($exist && $user) {
+			if ($user->role !== "Admin") {
+				$req->session()->forget(['email', 'enterpassword']);
+				$req->session()->put('error', 'You are not administrator. You do not have privilege to access the panel.');
+				return redirect('login');
+			}
 			if (Hash::check($password, $user->password)){
 				$req->session()->flush();
+				$req->session()->regenerate();
 				$req->session()->put('user', $user);
 				Auth::login($user);
 				return redirect()->route('welcome');
@@ -83,6 +89,16 @@ class userController extends Controller
     	$newReg = new user;
 		$exists = user::where('username', $request->username)->exists();
 
+		if (!$employees) {
+			$request->session()->put('status', 'Email does not exist. Please contact administrators.');
+            return redirect()->back()->withInput();
+		}
+
+		if (user::where('email', $email)->exists()) {
+			$request->session()->put('status', 'This email is already registered.');
+            return redirect()->back()->withInput();
+		}
+
 		if ($exists) {
 			$request->session()->put('status', 'Username already exist.');
             return redirect()->back()->withInput();
@@ -91,7 +107,7 @@ class userController extends Controller
     	$newReg->username = $request->username;
 		$newReg->idemp = $employees->id;
     	$newReg->email = $request->email;
-    	$newReg->password = hash::make($request->password);
+    	$newReg->password = Hash::make($request->password);
 
 		if ($employees->position == "Administrator") {
 			$newReg->role = "Admin";
@@ -109,10 +125,11 @@ class userController extends Controller
     	return view('login');
     }
 
-    public function logout()
+    public function logout(Request $request)
     {
-    	Session::flush();
 		Auth::logout();
+    	$request->session()->invalidate();
+    	$request->session()->regenerateToken();
     	return redirect('/login');
     }
 

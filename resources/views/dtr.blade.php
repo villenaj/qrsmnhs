@@ -88,6 +88,7 @@
           $.ajax({
             url: '/get-data-for-table',
             type: 'GET',
+            data: { idemp: id },
             success: function(response) {
               // select the second table
               var table = $('#second-table');

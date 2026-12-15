@@ -15,9 +15,9 @@ return new class extends Migration
     {
         Schema::dropIfExists('events');
         Schema::create('events', function (Blueprint $table) {
-            $table->unsignedBigInteger('idevent')->primary(); // this is the auto-incrementing primary key
+            $table->id();
             $table->string('title');
-            $table->string('desctiption');
+            $table->text('description');
             $table->string('who');
             $table->dateTime('start');
             $table->dateTime('end');

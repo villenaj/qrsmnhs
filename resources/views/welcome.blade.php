@@ -5,10 +5,12 @@
 <script>
   $(document).ready(function()
   {
-    setInterval(function() {
-      $("#autoloadattend").load("autoloadattend.php");
-      $("#presentabsent").load("getStatus.php");
-    },10000);
+    function refreshAttendance() {
+      $("#autoloadattend").load("{{ route('dashboard.recent') }}");
+      $("#presentabsent").load("{{ route('dashboard.status') }}");
+    }
+    refreshAttendance();
+    setInterval(refreshAttendance, 10000);
   });
 </script>
 <style>
