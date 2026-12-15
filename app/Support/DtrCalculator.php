@@ -121,10 +121,17 @@ class DtrCalculator
         // Whole minutes from $from to $to, or 0 if $to isn't later.
         $gap = fn (?Carbon $from, ?Carbon $to) => $from && $to && $to->gt($from) ? (int) floor($from->diffInMinutes($to)) : 0;
 
-        // Late: arrived after the start of the morning (or the latest time in, for
-        // flexible hours) or of the afternoon, beyond any grace period.
-        $morningStart = $schedule->isFlexible() ? $scheduled('flex_until') : $scheduled('am_in');
-        $day['late'] = $schedule->lateMinutes($morningStart, $day['amin']) + $schedule->lateMinutes($scheduled('pm_in'), $day['pmin']);
+        if ($schedule->isFlexible()) {
+            // Flexible hours: late only means arriving after the latest time in (for an
+            // afternoon-only day, after the afternoon start). A late return from lunch
+            // isn't lateness: it only matters if it leaves the day short, as undertime.
+            $day['late'] = $day['amin']
+                ? $schedule->lateMinutes($scheduled('flex_until'), $day['amin'])
+                : $schedule->lateMinutes($scheduled('pm_in'), $day['pmin']);
+        } else {
+            // Late: arrived after the start of the morning or of the afternoon, beyond any grace period.
+            $day['late'] = $schedule->lateMinutes($scheduled('am_in'), $day['amin']) + $schedule->lateMinutes($scheduled('pm_in'), $day['pmin']);
+        }
 
         if ($schedule->isFlexible()) {
             // Undertime: fewer minutes worked than scheduled for the sessions attended.

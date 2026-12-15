@@ -79,7 +79,7 @@ Deleting is only possible from the *Inactive* tab for someone added by mistake w
 
 Two optional rules per schedule, following what the school allows:
 - **Grace period**: arriving up to that many minutes after the start isn't counted as late. Beyond it, lateness counts from the start (10 minutes' grace and arriving 12 minutes late is 12 minutes late).
-- **Flexible: latest time in**: for flexible working hours. Staff may arrive any time from the start until this time, and must work the schedule's full hours. Late means arriving after this time; undertime means working fewer hours than scheduled. For example, 7:00–12:00 and 13:00–16:00 with latest time in 9:00: someone arriving at 8:30 works until 17:30.
+- **Flexible: latest time in**: for flexible working hours. Staff may arrive any time from the start until this time, and must work the schedule's full hours. Late means arriving after this time; undertime means working fewer hours than scheduled. For example, 7:00–12:00 and 13:00–16:00 with latest time in 9:00: someone arriving at 8:30 works until 17:30. Lunch stays fixed and isn't counted; coming back late from lunch isn't counted as late, but the day must still add up to the full hours, or the difference is undertime. For the office hours (8:00–12:00 and 13:00–17:00), the latest time in is set on the server with `ATTENDANCE_FLEX_UNTIL`, e.g. `09:30`.
 
 **Users.** Everyone who made a login is listed. Set each person's role:
 - **Employee**: sees only their own DTR (the normal role).

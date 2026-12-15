@@ -67,6 +67,19 @@ class ScheduleRulesTest extends TestCase
         // Coming in before the earliest start doesn't count as extra time.
         $day = $this->day($employee, '2030-03-07', ['07:00', '12:00', '13:00', '16:00']);
         $this->assertSame([0, 60], [$day['late'], $day['undertime']]);
+
+        // Back from lunch 10 minutes late and leaving at the usual time: 10 minutes short,
+        // counted once, as undertime, not also as lateness.
+        $day = $this->day($employee, '2030-03-08', ['08:50', '12:00', '13:10', '17:50']);
+        $this->assertSame([0, 10], [$day['late'], $day['undertime']]);
+
+        // Staying 10 minutes longer makes up for it.
+        $day = $this->day($employee, '2030-03-11', ['08:50', '12:00', '13:10', '18:00']);
+        $this->assertSame([0, 0], [$day['late'], $day['undertime']]);
+
+        // An afternoon-only day is late after the afternoon start.
+        $day = $this->day($employee, '2030-03-12', [null, null, '13:20', '17:00']);
+        $this->assertSame([20, 20], [$day['late'], $day['undertime']]);
     }
 
     public function test_flexible_night_shift(): void
