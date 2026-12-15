@@ -86,6 +86,8 @@ class ScannerController extends Controller
             'code' => 'required|string|max:200',
             'client_id' => 'required|uuid',
             'scanned_at' => 'nullable|date',
+            // The phone's clock when it sent a saved scan, to check that clock against the server's.
+            'sent_at' => 'nullable|date',
         ]);
         $device = $request->user();
         $device->forceFill(['last_seen_at' => now()])->saveQuietly();
@@ -98,9 +100,20 @@ class ScannerController extends Controller
         $offline = !empty($data['scanned_at']);
         $now = Carbon::now();
         $at = $offline ? Carbon::parse($data['scanned_at'])->setTimezone(config('app.timezone')) : $now;
+        $clock = ['device_time' => $offline ? $at->copy() : null, 'clock_offset' => null];
+
+        if ($offline && !empty($data['sent_at'])) {
+            // A phone whose clock is wrong saves wrong times. Measure how far off it is
+            // now and correct the scan time by the same amount.
+            $offset = (int) round(Carbon::parse($data['sent_at'])->diffInSeconds($now));
+            $clock['clock_offset'] = $offset;
+            if (abs($offset) > ScanLog::CLOCK_TOLERANCE_SECONDS) {
+                $at = $at->copy()->addSeconds($offset);
+            }
+        }
 
         $log = fn (string $status, ?Employee $employee, array $body, int $code, ?array $result = null) => $this->logAndRespond(
-            $device, $data['client_id'], $status, $employee, $at, $offline, $body, $code, $result,
+            $device, $data['client_id'], $status, $employee, $at, $offline, $body, $code, $result, $clock,
         );
 
         if ($offline && ($at->gt($now->copy()->addMinutes(5)) || $at->lt($now->copy()->subHours(self::OFFLINE_MAX_HOURS)))) {
@@ -190,13 +203,15 @@ class ScannerController extends Controller
      */
     public function today()
     {
-        $rows = Attendance::whereDate('date', Carbon::today()->toDateString())->get();
+        $today = Carbon::today();
+        // Yesterday's rows too: a night shift's time out this morning is on the day the shift started.
+        $rows = Attendance::whereBetween('date', [$today->copy()->subDay()->toDateString(), $today->toDateString()])->get();
         $employees = Employee::whereIn('id', $rows->pluck('idemp'))->get()->keyBy('id');
 
         $entries = [];
         foreach ($rows as $row) {
             foreach (AttendanceRecorder::SLOTS as $slot => $label) {
-                if ($row->$slot && isset($employees[$row->idemp])) {
+                if ($row->$slot && Carbon::parse($row->$slot)->gte($today) && isset($employees[$row->idemp])) {
                     $entries[] = [
                         'slot' => $slot,
                         'slot_label' => AttendanceRecorder::slotLabel($slot, $employees[$row->idemp]),
@@ -212,7 +227,7 @@ class ScannerController extends Controller
         return response()->json(['date' => Carbon::today()->toDateString(), 'entries' => $entries]);
     }
 
-    private function logAndRespond(ScannerDevice $device, string $clientId, string $status, ?Employee $employee, Carbon $at, bool $offline, array $body, int $code, ?array $result)
+    private function logAndRespond(ScannerDevice $device, string $clientId, string $status, ?Employee $employee, Carbon $at, bool $offline, array $body, int $code, ?array $result, array $clock = [])
     {
         $recordedSlot = $status === 'recorded' ? $result['slot'] : null;
 
@@ -226,7 +241,7 @@ class ScannerController extends Controller
                 'attendance_id' => $result['attendance']?->idattend ?? null,
                 'scanned_at' => $at,
                 'offline' => $offline,
-            ]);
+            ] + $clock);
         } catch (QueryException $e) {
             // The same scan arrived twice at once: answer with the first one.
             if ($previous = ScanLog::where('client_id', $clientId)->first()) {

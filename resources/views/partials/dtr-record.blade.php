@@ -11,6 +11,9 @@
   $monthKey = $record['month']->format('Y-m');
   $monthOver = $record['month']->copy()->endOfMonth()->isPast();
   $locked = (bool) $signoff?->verified_at;
+  // Staff can't change or verify their own DTR.
+  $own = $mode === 'staff' && \App\Http\Controllers\Controller::isOwnDtr(auth()->user(), $e->id);
+  $canEdit = $mode === 'staff' && !$own;
   $straight = $s->isStraight();
   $hm = fn ($minutes) => $minutes ? intdiv($minutes, 60) . 'h ' . str_pad($minutes % 60, 2, '0', STR_PAD_LEFT) . 'm' : '';
   $days = fn ($n) => rtrim(rtrim(number_format($n, 1), '0'), '.');
@@ -49,7 +52,7 @@
       <i class="fas {{ $locked ? 'fa-lock' : 'fa-lock-open' }} me-1"></i>
       {{ $locked ? 'Verified by ' . $signoff->verified_by . ' ' . $signoff->verified_at->format('M j') : 'Not verified' }}
     </span>
-    @if ($mode === 'staff' && $monthOver)
+    @if ($canEdit && $monthOver)
       @if ($locked)
         <button type="button" class="btn btn-sm btn-link" data-bs-toggle="modal" data-bs-target="#unverifyModal">Reopen for changes</button>
       @else
@@ -66,7 +69,13 @@
         <button class="btn btn-sm btn-success" type="submit" onclick="return confirm('Certify that this record is true and correct?')"><i class="fas fa-signature me-1"></i> Certify my DTR</button>
       </form>
     @endif
+    @if ($mode === 'staff' && $record['offline_to_check'])
+      <span class="badge bg-warning text-dark"><i class="fas fa-exclamation-triangle me-1"></i>{{ $record['offline_to_check'] }} offline {{ Str::plural('scan', $record['offline_to_check']) }} to check</span>
+    @endif
   </div>
+  @if ($own)
+    <p class="small text-muted mb-3"><i class="fas fa-info-circle me-1"></i>This is your own DTR. Another timekeeper or an administrator makes corrections and verifies it.</p>
+  @endif
 @endunless
 
 <div class="dtr-stats mb-3">
@@ -95,7 +104,7 @@
         <th>Late</th>
         <th>Undertime</th>
         <th>Remarks</th>
-        @if ($mode === 'staff' && !$locked)<th class="text-center"><span class="visually-hidden">Correct</span></th>@endif
+        @if ($canEdit && !$locked)<th class="text-center"><span class="visually-hidden">Correct</span></th>@endif
       </tr>
     </thead>
     <tbody>
@@ -121,13 +130,18 @@
           <td>{{ $hm($day['undertime']) }}</td>
           <td>
             {{ $status }}
+            @if ($day['offline'])
+              <span class="{{ $day['offline_check'] ? 'text-warning' : 'text-muted' }}" title="{{ collect($day['offline'])->map->note()->join(' ') }}">
+                <i class="fas {{ $day['offline_check'] ? 'fa-exclamation-triangle' : 'fa-cloud-upload-alt' }}"></i><span class="visually-hidden"> {{ collect($day['offline'])->map->note()->join(' ') }}</span>
+              </span>
+            @endif
             @if ($day['edited'])
               <span class="text-primary" title="Corrected by {{ $day['edited']['by'] }} on {{ $day['edited']['at']->format('M j, Y') }}: {{ $day['edited']['reason'] }}">
                 <i class="fas fa-pen-square"></i><span class="{{ $mode === 'print' ? '' : 'visually-hidden' }}"> corrected</span>
               </span>
             @endif
           </td>
-          @if ($mode === 'staff' && !$locked)
+          @if ($canEdit && !$locked)
             <td class="text-center py-0">
               @unless ($day['date']->isFuture())
                 <button type="button" class="btn btn-sm btn-link py-0" data-bs-toggle="modal" data-bs-target="#correctModal"
@@ -152,6 +166,8 @@
     <span class="legend-chip legend-leave">leave / OB</span>
     <span class="legend-chip legend-off">day off / holiday</span>
     <i class="fas fa-pen-square text-primary ms-1"></i> corrected (hover for who and why)
+    <i class="fas fa-cloud-upload-alt text-muted ms-1"></i> saved offline on the scanner
+    <i class="fas fa-exclamation-triangle text-warning ms-1"></i> offline scan to check (phone clock off, or sent late)
     @if ($mode === 'self')
       <br>Something wrong? Ask the timekeeper to correct it before you certify.
     @endif
@@ -162,7 +178,7 @@
 @if (in_array($mode, ['staff', 'self'], true))
   <div class="d-flex align-items-center mt-4 mb-2">
     <h3 class="h6 fw-bold text-dark mb-0 me-auto">Leave and official business</h3>
-    @if ($mode === 'staff' && !$locked)
+    @if ($canEdit && !$locked)
       <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#leaveModal"><i class="fas fa-plus me-1"></i> Add</button>
     @endif
   </div>
@@ -178,7 +194,7 @@
             @if ($leave->half) ({{ strtoupper($leave->half) }} only)@endif
             @if ($leave->notes)<span class="text-muted">· {{ $leave->notes }}</span>@endif
           </div>
-          @if ($mode === 'staff' && !$locked)
+          @if ($canEdit && !$locked)
             <form method="POST" action="{{ route('leave.destroy', $leave->id) }}" onsubmit="return confirm('Remove this {{ $leave->type }}?')">
               @csrf
               @method('DELETE')
@@ -192,7 +208,7 @@
   @endif
 @endif
 
-@if ($mode === 'staff')
+@if ($canEdit)
   {{-- Correct one day --}}
   <div class="modal fade" id="correctModal" tabindex="-1" aria-labelledby="correctLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-fullscreen-sm-down">

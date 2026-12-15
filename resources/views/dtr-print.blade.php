@@ -47,5 +47,18 @@
       @endforeach
     </ul>
   @endif
+  @php($flagged = collect($record['days'])->filter(fn ($d) => $d['offline_check']))
+  @if ($flagged->isNotEmpty())
+    <p class="mt-3 mb-1"><strong>Scans saved offline to check</strong></p>
+    <ul class="small">
+      @foreach ($flagged as $day)
+        @foreach ($day['offline'] as $scan)
+          @if ($scan->concerns())
+            <li>{{ $day['date']->format('M j') }}: {{ $scan->note() }}</li>
+          @endif
+        @endforeach
+      @endforeach
+    </ul>
+  @endif
 </body>
 </html>

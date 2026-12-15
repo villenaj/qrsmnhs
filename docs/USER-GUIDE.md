@@ -45,9 +45,15 @@ Sign in and open **Daily time records**. Choose the employee and the month.
 
 **Holidays and class suspensions.** Open **Holidays** and add the date (or a range of dates) and the name. Choose *morning only* or *afternoon only* for half-day suspensions. They apply to everyone. Add them as soon as they're announced: until then, the DTR shows those days as absent.
 
+**Scans saved offline.** When the gate phone had no internet, its scans were saved and sent later. They're marked on the DTR with a cloud icon. A yellow warning icon (and a "scans to check" badge at the top) means the scan deserves a second look: the phone's clock was wrong (the time was corrected), the scan was sent an hour or more after it was made, or the app was too old to report its clock. Hover over the icon for the details. If a time looks wrong, ask the guard and the employee, and correct it with a reason.
+
+**Your own DTR.** You can't correct, add leave to or verify your own DTR. Another timekeeper or an administrator does it.
+
 **Verifying a month.** After the month ends, check each DTR. The badges at the top show whether the employee has certified it. Press **Verify month**. A verified month is locked: no more corrections or leave. If something must be changed afterwards, press **Reopen for changes** and give the reason; the reopening is recorded.
 
-**Today's and monthly attendance** pages show who has scanned. The dashboard updates by itself during the day.
+**Today's and monthly attendance** pages show who has scanned. The dashboard updates by itself during the day. Night-shift staff who started yesterday evening show as on duty until they time out.
+
+**Monthly totals for payroll.** On **Daily time records**, choose the month and press **Export month**. You get a spreadsheet file (CSV) with everyone's days present, absences, leave, lates, undertime, corrections and sign-off. Open it in Excel or Google Sheets. It contains personal data: keep it in school files and don't post it.
 
 ## Administrators
 

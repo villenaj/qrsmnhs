@@ -69,6 +69,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('/attendance/afternoon', [AttendanceController::class, 'afternoon'])->name('afternoon');
 
         Route::get('/dtr', [AttendanceController::class, 'dtr'])->name('dtr');
+        Route::get('/dtr/export', [AttendanceController::class, 'export'])->name('dtr.export');
         Route::get('/dtr/{id}', [AttendanceController::class, 'dtrRecord'])->name('dtr.record');
         Route::get('/dtr/{id}/print', [AttendanceController::class, 'dtrPrint'])->name('dtr.print');
         Route::post('/dtr/{id}/correct', [AttendanceController::class, 'correct'])->name('dtr.correct');

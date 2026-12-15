@@ -257,4 +257,74 @@ class RecordsTest extends TestCase
         $this->assertSame(1, Attendance::count());
         $this->assertSame('2030-03-11', Holiday::first()->date->toDateString());
     }
+
+    public function test_nobody_changes_or_verifies_their_own_dtr(): void
+    {
+        $mine = $this->makeEmployee(['lastname' => 'Self']);
+        $timekeeper = $this->makeUser($mine, User::TIMEKEEPER);
+        $this->actingAs($timekeeper);
+
+        $this->post("/dtr/{$mine->id}/correct", $this->correction())->assertSessionHasErrors('employee');
+        $this->post("/dtr/{$mine->id}/leave", ['type' => 'Sick leave', 'start_date' => '2030-03-05', 'end_date' => '2030-03-05', 'month' => '2030-03'])
+            ->assertSessionHasErrors('employee');
+        $this->post("/dtr/{$mine->id}/verify", ['month' => '2030-03'])->assertSessionHasErrors('employee');
+        $this->assertSame(0, Attendance::count() + Leave::count() + DtrSignoff::count());
+
+        // The page shows it read-only.
+        $this->get("/dtr/{$mine->id}?month=2030-03")->assertOk()
+            ->assertSee('This is your own DTR')->assertDontSee('Verify month')->assertDontSee('id="correctModal"', false);
+
+        // Someone else can.
+        $other = $this->makeEmployee();
+        $this->post("/dtr/{$other->id}/verify", ['month' => '2030-03'])->assertSessionHasNoErrors();
+
+        // Admins too.
+        $adminEmployee = $this->makeEmployee();
+        $this->actingAs($this->makeUser($adminEmployee, User::ADMIN));
+        $this->post("/dtr/{$adminEmployee->id}/correct", $this->correction())->assertSessionHasErrors('employee');
+        $this->post("/dtr/{$mine->id}/correct", $this->correction())->assertSessionHasNoErrors();
+        $this->assertSame(1, Attendance::count());
+    }
+
+    public function test_night_shifts_from_yesterday_show_on_todays_pages(): void
+    {
+        Carbon::setTestNow('2030-04-10 05:30:00');
+        $schedule = Schedule::create(['name' => 'Night', 'type' => 'straight', 'shift_start' => '19:00', 'shift_end' => '07:00', 'workdays' => '1,2,3,4,5,6,7']);
+        $onDuty = $this->makeEmployee(['firstname' => 'Ben', 'lastname' => 'Bantay', 'schedule_id' => $schedule->id]);
+        $done = $this->makeEmployee(['firstname' => 'Rey', 'lastname' => 'Ronda', 'schedule_id' => $schedule->id]);
+        $old = $this->makeEmployee(['firstname' => 'Old', 'lastname' => 'Shift', 'schedule_id' => $schedule->id]);
+        Attendance::create(['idemp' => $onDuty->id, 'date' => '2030-04-09', 'amin' => '2030-04-09 18:58:00']);
+        Attendance::create(['idemp' => $done->id, 'date' => '2030-04-09', 'amin' => '2030-04-09 19:00:00', 'pmout' => '2030-04-10 05:10:00']);
+        Attendance::create(['idemp' => $old->id, 'date' => '2030-04-09', 'amin' => '2030-04-09 07:00:00', 'pmout' => '2030-04-09 19:00:00']);
+        $this->actingAs($this->makeTimekeeper());
+
+        $this->get('/attendance/morning')->assertOk()
+            ->assertSee('Bantay')->assertSee('6:58 PM (yesterday)')->assertSee('Ronda')->assertDontSee('Shift</td>', false)->assertDontSee('Old Shift');
+        $this->get('/dashboard/status')->assertOk()->assertSee('On duty since')->assertSee('Shift ended 5:10 AM');
+        $this->get('/dashboard/recent')->assertOk()->assertSee('Ronda')->assertSee('5:10 AM')->assertDontSee('6:58 PM');
+    }
+
+    public function test_the_month_can_be_exported_for_payroll(): void
+    {
+        $employee = $this->makeEmployee(['firstname' => 'Ana', 'lastname' => 'Reyes', 'startdate' => '2030-01-01']);
+        Attendance::create(['idemp' => $employee->id, 'date' => '2030-03-04', 'amin' => '2030-03-04 08:10:00', 'amout' => '2030-03-04 12:00:00', 'pmin' => '2030-03-04 13:00:00', 'pmout' => '2030-03-04 17:00:00']);
+        $left = $this->makeEmployee(['lastname' => 'Umalis', 'active' => false, 'deactivated_at' => '2030-03-20 10:00:00']);
+        $longGone = $this->makeEmployee(['lastname' => 'Matagal', 'active' => false, 'deactivated_at' => '2029-06-01 10:00:00']);
+        $this->actingAs($this->makeTimekeeper());
+
+        $response = $this->get('/dtr/export?month=2030-03')->assertOk();
+        $this->assertStringContainsString('dtr-summary-2030-03.csv', $response->headers->get('content-disposition'));
+        $csv = $response->streamedContent();
+        $lines = array_map('str_getcsv', array_filter(explode("\n", trim(substr($csv, 3)))));
+
+        $this->assertSame('Employee ID', $lines[1][0]);
+        $row = collect($lines)->first(fn ($line) => ($line[1] ?? null) === 'Reyes');
+        $this->assertSame('1', $row[6]);         // days present
+        $this->assertSame('0:10', $row[10]);     // late
+        $this->assertStringContainsString('Umalis', $csv);
+        $this->assertStringNotContainsString('Matagal', $csv);
+        $this->assertTrue(AuditLog::where('action', 'dtr.exported')->exists());
+
+        $this->actingAs($this->makeUser($employee, User::EMPLOYEE))->get('/dtr/export?month=2030-03')->assertForbidden();
+    }
 }

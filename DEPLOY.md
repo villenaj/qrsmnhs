@@ -48,7 +48,8 @@ Remove config vars the site no longer uses: `ONESIGNAL_*`, `CLOUDINARY_UPLOAD_PR
   - adds the tables the scanner app's sign-in needs;
   - adds schedules, holidays, leave, DTR sign-off, scanner devices, the scan log and the change history;
   - changes every login whose role isn't Admin to **Employee**;
-  - **signs out every scanner phone**: phones now sign in as devices with a setup code, not with an admin's password.
+  - **signs out every scanner phone**: phones now sign in as devices with a setup code, not with an admin's password;
+  - records each offline scan's phone time and clock difference.
 
 - [ ] Clear the caches: `heroku run php artisan optimize:clear`.
 - [ ] Schedule daily backups: add the Heroku Scheduler add-on (`heroku addons:create scheduler:standard`), open it, and add the job `php artisan backup:export --upload` daily. It needs `CLOUDINARY_URL`. Run it once by hand to check: `heroku run php artisan backup:export --upload`.
@@ -61,6 +62,7 @@ Remove config vars the site no longer uses: `ONESIGNAL_*`, `CLOUDINARY_UPLOAD_PR
 - [ ] Test the email: use **Forgot password** on the login page with your own address. If no email arrives, check the `MAIL_*` vars and `heroku logs --tail`.
 - [ ] If there's no administrator who can sign in: `heroku run php artisan admin:create`.
 - [ ] Print the QR cards: **Employees → Print all QR cards**. Cards from before the scanner app have no signature, so the scanner rejects them. Cards printed for the scanner app before this update keep working; there's no need to reprint them.
+- [ ] Install the new scanner app build on every gate phone before setting them up. Older builds don't report the phone's clock, so their offline scans are all flagged for checking.
 - [ ] Set up each gate phone: **Scanner devices → Add a device** gives a one-time code. In the scanner app enter the site's https address and the code, then scan a card.
 - [ ] Give the timekeepers their role on the **Users** page (they first create their login from the sign-in page). Everyone else is an Employee and sees only their own DTR.
 - [ ] Add schedules for staff who don't keep office hours (guards, utility) on the **Schedules** page, and choose them on the Employees page.

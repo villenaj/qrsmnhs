@@ -108,4 +108,53 @@ class AttendanceRecorderTest extends TestCase
             $this->scans($employee, '2030-03-04', ['05:55', '10:30', '11:05', '15:02']),
         );
     }
+
+    public function test_an_earlier_scan_arriving_late_is_put_in_order(): void
+    {
+        $employee = $this->makeEmployee();
+
+        // 7:45 scanned at an online gate; then a 7:30 scan saved offline at another gate arrives.
+        $this->assertSame(['recorded:amin', 'recorded:amin'], $this->scans($employee, '2030-03-04', ['07:45', '07:30']));
+
+        $row = Attendance::first();
+        $this->assertSame('07:30', Carbon::parse($row->amin)->format('H:i'));
+        $this->assertSame('07:45', Carbon::parse($row->amout)->format('H:i'));
+
+        // A late scan close to one already recorded is a duplicate, not a new time.
+        $this->assertSame(['duplicate:amin'], $this->scans($employee, '2030-03-04', ['07:28']));
+    }
+
+    public function test_a_late_offline_afternoon_scan_lands_in_its_place(): void
+    {
+        $employee = $this->makeEmployee();
+        $this->scans($employee, '2030-03-04', ['07:30', '17:05']); // AM in, then PM in (lunch not scanned)
+
+        // The 12:02 lunch-out scan saved offline arrives at the end of the day.
+        $this->assertSame(['recorded:amout'], $this->scans($employee, '2030-03-04', ['12:02']));
+
+        $row = Attendance::first();
+        $this->assertSame(['07:30', '12:02', '17:05', null], [
+            Carbon::parse($row->amin)->format('H:i'), Carbon::parse($row->amout)->format('H:i'),
+            Carbon::parse($row->pmin)->format('H:i'), $row->pmout,
+        ]);
+    }
+
+    public function test_a_night_shift_time_in_arriving_after_its_time_out_is_paired(): void
+    {
+        $schedule = Schedule::create(['name' => 'Night guard', 'type' => 'straight', 'shift_start' => '19:00', 'shift_end' => '07:00', 'workdays' => '1,2,3,4,5,6,7']);
+        $employee = $this->makeEmployee(['schedule_id' => $schedule->id]);
+        $recorder = new AttendanceRecorder;
+
+        // The 7:03 AM time out reaches the server first and looks like a new shift...
+        $recorder->record($employee, Carbon::parse('2030-03-05 07:03'));
+        // ...then the 6:55 PM time in from the evening before, saved offline, arrives.
+        $in = $recorder->record($employee, Carbon::parse('2030-03-04 18:55'));
+
+        $this->assertSame(['recorded', 'amin'], [$in['status'], $in['slot']]);
+        $this->assertSame(1, Attendance::count());
+        $row = Attendance::first();
+        $this->assertSame('2030-03-04', Carbon::parse($row->date)->toDateString());
+        $this->assertSame('2030-03-04 18:55', Carbon::parse($row->amin)->format('Y-m-d H:i'));
+        $this->assertSame('2030-03-05 07:03', Carbon::parse($row->pmout)->format('Y-m-d H:i'));
+    }
 }

@@ -61,12 +61,15 @@ Admins can disable a login on the **Users** page. Deactivating an employee also 
 - **Schedules.** Office hours come from the settings below. Admins can add other schedules on the **Schedules** page: a split day (AM and PM sessions, four scans) or one straight shift (time in and time out), including night shifts that end the next morning. Each employee's schedule is chosen on the Employees page.
 - **Holidays and class suspensions** are added on the **Holidays** page, for the whole day or a half day. `ATTENDANCE_HOLIDAYS` still works too.
 - **Leave and official business** are added on an employee's DTR, whole or half days. They count as excused, not absent.
-- **Corrections.** A timekeeper can fix any day's scans on the DTR. A reason is required. The day is marked as corrected, and the change goes in the history with the old and new times.
+- **Corrections.** A timekeeper can fix any day's scans on the DTR. A reason is required. The day is marked as corrected, and the change goes in the history with the old and new times. Nobody can correct, add leave to or verify their own DTR, admins included: someone else does it.
 - **Sign-off.** After a month ends, the employee certifies their DTR and a timekeeper verifies it. A verified month can't be changed until it is reopened, and reopening needs a reason.
 - **Change history.** Admins see every change made on the site: who, when, what changed and why. Entries can't be edited or deleted from the website.
 - **Deactivating, not deleting.** When someone leaves, deactivate them: their records stay, but their card and login stop working. Deleting is only possible for an employee added by mistake who has no records.
 - **Lost cards.** **Replace card** prints a new card and makes the old one stop working; no one else's card changes. Cards printed before this feature still work until they're replaced.
-- **Scanner devices.** Each gate phone is added on the **Scanner devices** page and set up with a one-time code, so no one's password is stored on it. Removing a device signs it out at once. The scanner keeps working without internet: scans are saved on the phone with their time and sent when it reconnects. A wrong scan can be undone on the phone for 2 minutes; after that, a timekeeper corrects it.
+- **Scanner devices.** Each gate phone is added on the **Scanner devices** page and set up with a one-time code, so no one's password is stored on it. Removing a device signs it out at once. A wrong scan can be undone on the phone for 2 minutes; after that, a timekeeper corrects it.
+- **Offline scans.** The scanner keeps working without internet: scans are saved on the phone with the phone's time and sent when it reconnects. When they're sent, the server checks the phone's clock against its own and corrects the times if the phone was more than 2 minutes off. A saved scan arriving after later scans from another gate is put in its proper place. On the DTR, saved scans are marked, and those worth a second look (the phone's clock was off, the scan was sent an hour or more later, or an old app version couldn't report its clock) are highlighted before the month is verified.
+- **Night shifts** that started yesterday evening show on today's attendance pages and the dashboard.
+- **Export.** **Daily time records → Export month** downloads everyone's totals for the month as a CSV file for Excel or Google Sheets: days present, absences, leave, lates, undertime, corrections, offline scans to check and sign-off. Each export is recorded in the change history.
 
 ## Backups
 

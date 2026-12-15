@@ -7,6 +7,7 @@ use App\Models\DtrSignoff;
 use App\Models\Employee;
 use App\Models\Holiday;
 use App\Models\Leave;
+use App\Models\ScanLog;
 use App\Models\Schedule;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
@@ -38,6 +39,17 @@ class DtrCalculator
             ->get()
             ->keyBy(fn ($row) => Carbon::parse($row->date)->toDateString());
 
+        // Scans saved on a phone while offline, matched to the times on each day.
+        $offlineScans = ScanLog::with('device')
+            ->where('idemp', $employee->id)
+            ->where('offline', true)
+            ->where('status', 'recorded')
+            ->whereNull('undone_at')
+            ->whereBetween('scanned_at', [$first->toDateTimeString(), $last->copy()->addDays(2)->toDateTimeString()])
+            ->get()
+            ->keyBy(fn ($log) => $log->scanned_at->format('Y-m-d H:i:s'));
+        $offlineToCheck = 0;
+
         $holidays = $this->holidays($first, $last);
         $leaves = Leave::where('idemp', $employee->id)
             ->where('start_date', '<=', $last->toDateString())
@@ -61,7 +73,18 @@ class DtrCalculator
                 'status' => null,
                 'attendance_id' => $row?->idattend,
                 'edited' => $row?->edited_at ? ['by' => $row->edited_by, 'reason' => $row->edit_reason, 'at' => $row->edited_at] : null,
+                'offline' => [],
+                'offline_check' => false,
             ];
+            foreach (['amin', 'amout', 'pmin', 'pmout'] as $slot) {
+                if ($day[$slot] && ($scan = $offlineScans->get($day[$slot]->format('Y-m-d H:i:s')))) {
+                    $day['offline'][] = $scan;
+                    if ($scan->concerns()) {
+                        $day['offline_check'] = true;
+                        $offlineToCheck++;
+                    }
+                }
+            }
 
             // What excuses each half of the day (a holiday name or a leave type).
             $excused = $this->excused($date, $holidays, $leaves);
@@ -86,6 +109,8 @@ class DtrCalculator
             'days' => $days,
             'totals' => $totals,
             'signoff' => DtrSignoff::for($employee->id, $first->format('Y-m')),
+            // Saved offline scans with something to check (wrong phone clock, sent late).
+            'offline_to_check' => $offlineToCheck,
         ];
     }
 

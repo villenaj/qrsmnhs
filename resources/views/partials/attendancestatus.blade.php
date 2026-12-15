@@ -9,6 +9,16 @@
       @foreach ($rows as $row)
         <tr>
           <td class="ps-3">{{ $row->firstname }} {{ $row->lastname }}</td>
+          @if ($row->schedule_type === \App\Models\Schedule::STRAIGHT)
+            {{-- One shift, possibly started yesterday evening. --}}
+            <td colspan="2" class="text-center pe-3 small">
+              @if ($row->pmout)
+                <span class="text-muted">Shift ended {{ \Carbon\Carbon::parse($row->pmout)->format('g:i A') }}</span>
+              @elseif ($row->amin)
+                <i class="fas fa-check-circle text-success"></i> On duty since {{ \Carbon\Carbon::parse($row->amin)->format(\Carbon\Carbon::parse($row->amin)->isToday() ? 'g:i A' : 'D g:i A') }}
+              @endif
+            </td>
+          @else
           @foreach (['amin' => 'morning', 'pmin' => 'afternoon'] as $column => $label)
             <td class="text-center {{ $loop->last ? 'pe-3' : '' }}">
               @if ($row->$column)
@@ -18,6 +28,7 @@
               @endif
             </td>
           @endforeach
+          @endif
         </tr>
       @endforeach
     </tbody>

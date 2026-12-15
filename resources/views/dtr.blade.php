@@ -1,9 +1,12 @@
 @extends('layout')
 @section('title', 'Daily time records')
 @section('content')
-<div class="page-header">
-  <h1>Daily time records</h1>
-  <p class="subtitle">Each employee's month: scans, late arrivals, undertime, absences and leave. Correct mistakes and verify months here.</p>
+<div class="page-header d-flex flex-wrap align-items-center gap-2">
+  <div class="me-auto">
+    <h1>Daily time records</h1>
+    <p class="subtitle">Each employee's month: scans, late arrivals, undertime, absences and leave. Correct mistakes and verify months here.</p>
+  </div>
+  <a class="btn btn-outline-primary" id="dtr-export" href="{{ route('dtr.export', ['month' => $month]) }}" title="Everyone's totals for the month, for Excel or Google Sheets"><i class="fas fa-file-csv me-1"></i> Export month</a>
 </div>
 
 @if (session('message'))
@@ -57,6 +60,7 @@
       const params = new URLSearchParams({ month: month.value });
       if (id) params.set('employee', id);
       history.replaceState(null, '', '/dtr?' + params);
+      document.getElementById('dtr-export').href = @json(route('dtr.export')) + '?month=' + encodeURIComponent(month.value);
       document.getElementById('dtr-next').disabled = month.value >= thisMonth;
 
       if (!id) {

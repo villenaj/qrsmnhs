@@ -209,4 +209,65 @@ class ScannerApiTest extends TestCase
         $this->app['auth']->forgetGuards();
         $this->withToken($token)->getJson('/api/scanner/me')->assertUnauthorized();
     }
+
+    public function test_a_wrong_phone_clock_is_measured_and_corrected(): void
+    {
+        Carbon::setTestNow('2030-01-07 10:00:00');
+        $employee = $this->makeEmployee();
+        $token = $this->scannerToken();
+
+        // The phone's clock is 30 minutes slow: it saved the scan as 7:15 and sends at "9:30".
+        $this->scan($token, EmployeeQr::payload($employee), [
+            'scanned_at' => '2030-01-07T07:15:00+08:00',
+            'sent_at' => '2030-01-07T09:30:00+08:00',
+        ])->assertOk()->assertJson(['status' => 'recorded', 'slot' => 'amin']);
+
+        $this->assertSame('07:45', Carbon::parse(Attendance::first()->amin)->format('H:i'));
+        $log = ScanLog::first();
+        $this->assertSame(1800, $log->clock_offset);
+        $this->assertSame('07:15', $log->device_time->format('H:i'));
+        $this->assertTrue($log->clockWasOff());
+        $this->assertStringContainsString('30 min behind', $log->note());
+    }
+
+    public function test_saved_scans_worth_checking_are_flagged_on_the_dtr(): void
+    {
+        Carbon::setTestNow('2030-01-07 12:30:00');
+        $employee = $this->makeEmployee(['startdate' => '2030-01-01']);
+        $token = $this->scannerToken();
+
+        // Clock right, sent soon after: nothing to check.
+        $this->scan($token, EmployeeQr::payload($employee), ['scanned_at' => '2030-01-07T12:05:00+08:00', 'sent_at' => '2030-01-07T12:30:00+08:00']);
+        // Clock right, but sent 4 hours later.
+        $this->scan($token, EmployeeQr::payload($employee), ['scanned_at' => '2030-01-07T08:00:00+08:00', 'sent_at' => '2030-01-07T12:30:00+08:00']);
+        // An old app that doesn't send its clock.
+        Carbon::setTestNow('2030-01-08 09:00:00');
+        $this->scan($token, EmployeeQr::payload($employee), ['scanned_at' => '2030-01-08T07:50:00+08:00']);
+
+        $concerns = ScanLog::orderBy('id')->get()->map->concerns();
+        $this->assertSame([], $concerns[0]);
+        $this->assertStringContainsString('sent 4 h 30 min after', $concerns[1][0]);
+        $this->assertStringContainsString('could not be checked', $concerns[2][0]);
+
+        $record = (new \App\Support\DtrCalculator)->month($employee, 2030, 1);
+        $this->assertSame(2, $record['offline_to_check']);
+
+        $this->actingAs($this->makeTimekeeper())->get("/dtr/{$employee->id}?month=2030-01")
+            ->assertOk()->assertSee('2 offline scans to check')->assertSee('sent 4 h 30 min after');
+    }
+
+    public function test_the_scanner_today_list_includes_a_night_shift_time_out(): void
+    {
+        $schedule = \App\Models\Schedule::create(['name' => 'Night', 'type' => 'straight', 'shift_start' => '19:00', 'shift_end' => '07:00', 'workdays' => '1,2,3,4,5,6,7']);
+        $employee = $this->makeEmployee(['schedule_id' => $schedule->id]);
+        $token = $this->scannerToken();
+
+        Carbon::setTestNow('2030-01-06 18:55:00');
+        $this->scan($token, EmployeeQr::payload($employee));
+        Carbon::setTestNow('2030-01-07 07:02:00');
+        $this->scan($token, EmployeeQr::payload($employee))->assertJsonPath('slot', 'pmout');
+
+        $this->withToken($token)->getJson('/api/scanner/today')
+            ->assertJsonCount(1, 'entries')->assertJsonPath('entries.0.slot_label', 'Time out');
+    }
 }

@@ -26,7 +26,7 @@ class AttendanceController extends Controller
         return view('attendance.list', [
             'title' => "Today's attendance",
             'subtitle' => $today->format('l, F j, Y'),
-            'rows' => $this->scans()->whereDate('a.date', $today)->orderBy('e.lastname')->orderBy('e.firstname')->get(),
+            'rows' => $this->todayScans()->orderBy('e.lastname')->orderBy('e.firstname')->get(),
             'showDate' => false,
             'month' => null,
         ]);
@@ -56,7 +56,25 @@ class AttendanceController extends Controller
     private function scans() {
         return DB::table('attendances as a')
             ->join('employees as e', 'a.idemp', '=', 'e.id')
-            ->select('a.date', 'a.amin', 'a.amout', 'a.pmin', 'a.pmout', 'e.id as idemp', 'e.firstname', 'e.lastname');
+            ->leftJoin('schedules as s', 'e.schedule_id', '=', 's.id')
+            ->select('a.date', 'a.amin', 'a.amout', 'a.pmin', 'a.pmout', 'e.id as idemp', 'e.firstname', 'e.lastname', 's.type as schedule_type');
+    }
+
+    /**
+     * Today's rows, plus night shifts that started yesterday and are still going
+     * or ended today (a shift's row is dated the day it started).
+     */
+    private function todayScans() {
+        $today = Carbon::today();
+
+        return $this->scans()->where(fn ($q) => $q
+            ->whereDate('a.date', $today)
+            ->orWhere(fn ($q) => $q
+                ->whereDate('a.date', $today->copy()->subDay())
+                ->where('s.type', \App\Models\Schedule::STRAIGHT)
+                ->where(fn ($q) => $q
+                    ->where(fn ($q) => $q->whereNull('a.pmout')->where('a.amin', '>=', Carbon::now()->subHours(20)->toDateTimeString()))
+                    ->orWhere('a.pmout', '>=', $today->toDateTimeString()))));
     }
 
     public function dtr(Request $request) {
@@ -79,6 +97,50 @@ class AttendanceController extends Controller
             'leaves' => $this->leavesFor($id, $month),
             'leaveTypes' => Leave::TYPES,
         ]);
+    }
+
+    /**
+     * Everyone's totals for a month as a spreadsheet (CSV), for payroll and reports.
+     * Includes employees deactivated during or after the month.
+     */
+    public function export(Request $request, DtrCalculator $dtr) {
+        $month = $this->month($request);
+        $employees = Employee::with('schedule')
+            ->where(fn ($q) => $q->where('active', true)->orWhere('deactivated_at', '>=', $month->toDateTimeString()))
+            ->orderBy('lastname')->orderBy('firstname')
+            ->get();
+
+        Audit::record('dtr.exported', 'Exported the DTR summary for ' . $month->format('F Y') . " ({$employees->count()} employees)");
+
+        $minutes = fn (int $m) => sprintf('%d:%02d', intdiv($m, 60), $m % 60);
+
+        return response()->streamDownload(function () use ($employees, $dtr, $month, $minutes) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF"); // so Excel reads the names as UTF-8
+            fputcsv($out, ['DTR summary', $month->format('F Y'), 'Exported ' . now()->format('M j, Y g:i A')]);
+            fputcsv($out, [
+                'Employee ID', 'Last name', 'First name', 'Position', 'Schedule', 'Status',
+                'Days present', 'Absences (days)', 'Leave / OB (days)', 'Times late', 'Late (h:mm)', 'Undertime (h:mm)',
+                'Late + undertime (minutes)', 'Corrected days', 'Offline scans to check', 'Certified by employee', 'Verified by', 'Verified on',
+            ]);
+            foreach ($employees as $employee) {
+                $record = $dtr->month($employee, $month->year, $month->month);
+                $t = $record['totals'];
+                $signoff = $record['signoff'];
+                fputcsv($out, [
+                    $employee->id, $employee->lastname, $employee->firstname, $employee->position,
+                    $record['schedule']->name, $employee->active ? 'Active' : 'Inactive',
+                    $t['present'], $t['absent'], $t['leave'], $t['late_count'],
+                    $minutes($t['late_minutes']), $minutes($t['undertime_minutes']), $t['late_minutes'] + $t['undertime_minutes'],
+                    collect($record['days'])->filter(fn ($d) => $d['edited'])->count(),
+                    $record['offline_to_check'],
+                    $signoff?->certified_at?->format('Y-m-d') ?? '',
+                    $signoff?->verified_by ?? '',
+                    $signoff?->verified_at?->format('Y-m-d') ?? '',
+                ]);
+            }
+            fclose($out);
+        }, 'dtr-summary-' . $month->format('Y-m') . '.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
     /**
@@ -271,16 +333,14 @@ class AttendanceController extends Controller
      * Today's arrivals and departures for the dashboard (refreshed by AJAX).
      */
     public function recent() {
-        $rows = DB::table('attendances as a')
-            ->join('employees as e', 'a.idemp', '=', 'e.id')
-            ->whereDate('a.date', date('Y-m-d'))
-            ->select('a.amin', 'a.amout', 'a.pmin', 'a.pmout', 'e.firstname', 'e.lastname')
-            ->get();
+        $rows = $this->todayScans()->get();
+        $todayStart = Carbon::today()->toDateTimeString();
 
         // Same order as before: PM out, PM in, AM out, AM in, each newest first.
         $entries = [];
         foreach (['pmout' => 'Departed', 'pmin' => 'Arrived', 'amout' => 'Departed', 'amin' => 'Arrived'] as $column => $status) {
-            $group = $rows->whereNotNull($column)->sortByDesc($column);
+            // Only scans made today (not the start of a night shift yesterday evening).
+            $group = $rows->filter(fn ($row) => $row->$column && $row->$column >= $todayStart)->sortByDesc($column);
             foreach ($group as $row) {
                 $entries[] = [
                     'name' => $row->firstname . ' ' . $row->lastname,
@@ -297,10 +357,7 @@ class AttendanceController extends Controller
      * Who has checked in this morning / afternoon (refreshed by AJAX).
      */
     public function status() {
-        $rows = DB::table('attendances as a')
-            ->join('employees as e', 'a.idemp', '=', 'e.id')
-            ->whereDate('a.date', date('Y-m-d'))
-            ->select('a.amin', 'a.pmin', 'e.firstname', 'e.lastname')
+        $rows = $this->todayScans()
             ->orderBy('e.lastname')
             ->orderBy('e.firstname')
             ->get();
