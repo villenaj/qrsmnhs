@@ -35,6 +35,7 @@ Route::middleware('admin')->group(function () {
 
     // EMPLOYEES
     Route::get('/employee', [empController::class, 'employee'])->name('employee');
+    Route::get('/employee/qrcards', [empController::class, 'qrCards'])->name('employee.qrcards');
     Route::post('/acceptMember', [empController::class, 'saveEmployee'])->name('saveEmployee');
     Route::patch('/update/{id}', [empController::class, 'update'])->name('employee.update');
     Route::delete('/delete/{id}', [empController::class, 'delete'])->name('employee.delete');

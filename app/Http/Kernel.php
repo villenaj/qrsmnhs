@@ -54,6 +54,7 @@ class Kernel extends HttpKernel
      */
     protected $routeMiddleware = [
         'admin' => \App\Http\Middleware\userAuth::class,
+        'abilities' => \Laravel\Sanctum\Http\Middleware\CheckAbilities::class,
         'guestonly' => \App\Http\Middleware\guestOnly::class,
         'auth' => \App\Http\Middleware\Authenticate::class,
         'auth.basic' => \Illuminate\Auth\Middleware\AuthenticateWithBasicAuth::class,

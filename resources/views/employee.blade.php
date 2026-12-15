@@ -25,6 +25,7 @@
       <div class="card-header py-3">
         <p class="text-primary m-0 fw-bold">Employee Info
           <button type="button" data-bs-toggle="modal" data-bs-target="#modal-1" class="btn btn-primary pull-right"><i class="fa fa-plus"></i> Employee</button>
+          <a href="{{ route('employee.qrcards') }}" target="_blank" class="btn btn-secondary pull-right me-2"><i class="fa fa-qrcode"></i> Print all QR cards</a>
         </p>
       </div>
       <div class="card-body">
@@ -53,6 +54,7 @@
                   <td>
                     <a href="#edit{{$employee->id}}" data-bs-toggle="modal" class="btn btn-success"><i class='fa fa-edit'></i></a> 
                     <a href="#delete{{$employee->id}}" data-bs-toggle="modal" class="btn btn-danger"><i class='fa fa-trash'></i></a>
+                    <a href="{{ route('employee.qrcards', ['id' => $employee->id]) }}" target="_blank" class="btn btn-secondary" title="QR card"><i class='fa fa-qrcode'></i></a>
                     @include('action')
                   </td>
                 </tr>

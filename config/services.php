@@ -14,6 +14,11 @@ return [
     |
     */
 
+    'qr' => [
+        // Signs employee QR codes; falls back to APP_KEY when not set.
+        'secret' => env('QR_SECRET'),
+    ],
+
     'mailgun' => [
         'domain' => env('MAILGUN_DOMAIN'),
         'secret' => env('MAILGUN_SECRET'),

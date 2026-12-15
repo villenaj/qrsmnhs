@@ -1,19 +1,22 @@
 <?php
 
-use Illuminate\Http\Request;
+use App\Http\Controllers\Api\ScannerController;
 use Illuminate\Support\Facades\Route;
 
 /*
 |--------------------------------------------------------------------------
-| API Routes
+| API Routes (prefix: /api)
 |--------------------------------------------------------------------------
-|
-| Here is where you can register API routes for your application. These
-| routes are loaded by the RouteServiceProvider within a group which
-| is assigned the "api" middleware group. Enjoy building your API!
-|
+| Used by the SMNHS QR scanner app.
 */
 
-Route::middleware('auth:sanctum')->get('/user', function (Request $request) {
-    return $request->user();
+Route::prefix('scanner')->group(function () {
+    Route::post('/login', [ScannerController::class, 'login'])->middleware('throttle:10,1');
+
+    Route::middleware(['auth:sanctum', 'abilities:scanner'])->group(function () {
+        Route::post('/logout', [ScannerController::class, 'logout']);
+        Route::get('/me', [ScannerController::class, 'me']);
+        Route::post('/scan', [ScannerController::class, 'scan'])->middleware('throttle:120,1');
+        Route::get('/today', [ScannerController::class, 'today']);
+    });
 });

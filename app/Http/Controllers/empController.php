@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\File;
 use App\Models\employee;
+use App\Support\EmployeeQr;
 use Session;
 
 // To generate QR Code
@@ -177,5 +178,22 @@ class empController extends Controller
 		$employees->delete();
   
 		return redirect('/employee');
+	}
+
+	/**
+	 * Printable QR cards for the scanner app: all employees, or one with ?id=.
+	 */
+	public function qrCards(Request $request)
+	{
+		$employees = $request->filled('id')
+			? employee::where('id', $request->input('id'))->get()
+			: employee::orderBy('lastname')->get();
+
+		$cards = $employees->map(fn ($e) => [
+			'employee' => $e,
+			'svg' => QrCode::format('svg')->size(220)->margin(1)->errorCorrection('M')->generate(EmployeeQr::payload($e->id)),
+		]);
+
+		return view('qrcards')->with('cards', $cards);
 	}
 }

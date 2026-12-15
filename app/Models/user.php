@@ -12,6 +12,11 @@ class user extends Authenticatable
 {
     use HasApiTokens, HasFactory, Notifiable;
 
+    // The users table is keyed by username, not an auto-increment id.
+    protected $primaryKey = 'username';
+    protected $keyType = 'string';
+    public $incrementing = false;
+
     /**
      * The attributes that are mass assignable.
      *
