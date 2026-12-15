@@ -5,6 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>@hasSection('title')@yield('title') · @endif SMNHS Attendance</title>
   <link rel="icon" href="{{ asset('logosmnhs.png') }}">
+  <link rel="manifest" href="{{ route('manifest') }}">
+  <meta name="theme-color" content="#4e73df">
+  <link rel="apple-touch-icon" href="{{ asset('icons/apple-touch-icon.png') }}">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="SMNHS">
   <link rel="stylesheet" href="{{ asset('assets/bootstrap/css/bootstrap.min.css') }}">
   <link rel="stylesheet" href="https://use.fontawesome.com/releases/v5.12.0/css/all.css">
   <link rel="stylesheet" href="{{ asset('assets/fonts/fontawesome5-overrides.min.css') }}">
@@ -24,6 +29,8 @@
       $nav[] = ['Monthly attendance', 'fa-calendar-alt', '/attendance/afternoon', request()->is('attendance/afternoon')];
       $nav[] = ['Daily time records', 'fa-file-alt', '/dtr', request()->is('dtr*')];
       $nav[] = ['Employees', 'fa-users', '/employee', request()->is('employee*')];
+      $nav[] = ['Learners', 'fa-user-graduate', route('students'), request()->is('students*')];
+      $nav[] = ['Learner attendance', 'fa-school', route('learners.attendance'), request()->is('learners*')];
       $nav[] = ['Leave requests', 'fa-envelope-open-text', route('leave.requests'), request()->is('leave-requests*'), \App\Models\LeaveRequest::pendingCount()];
       $nav[] = ['Holidays', 'fa-umbrella-beach', route('holidays'), request()->is('holidays*')];
       $nav[] = ['Events', 'fa-calendar-check', '/event', request()->is('event*')];
@@ -35,10 +42,20 @@
       $nav[] = ['Scanner devices', 'fa-mobile-alt', route('devices'), request()->is('devices*')];
       $nav[] = ['Change history', 'fa-history', route('audit'), request()->is('history*')];
     }
-    if ($user->employee) {
-      $nav[] = ['heading', 'Me'];
-      $nav[] = ['My DTR', 'fa-user-clock', route('my.dtr'), request()->is('my/*')];
+    $nav[] = ['heading', 'Me'];
+    if (Gate::allows('employee')) {
+      $nav[] = ['My DTR', 'fa-user-clock', route('my.dtr'), request()->is('my/dtr*')];
+      if (!$user->isStaff() && Gate::allows('learners')) {
+        $nav[] = ['My advisory class', 'fa-school', route('learners.attendance'), request()->is('learners*')];
+      }
     }
+    if (Gate::allows('student')) {
+      $nav[] = ['My attendance', 'fa-user-check', route('my.attendance'), request()->is('my/attendance*')];
+    }
+    if (Gate::allows('family')) {
+      $nav[] = ['My children', 'fa-child', route('family'), request()->is('family*')];
+    }
+    $nav[] = ['Notifications', 'fa-bell', route('notifications'), request()->is('account/notifications*')];
     $nav[] = ['Change password', 'fa-key', route('password.change'), request()->is('account/password')];
     $nav[] = ['Two-step sign-in', 'fa-shield-alt', route('two-factor'), request()->is('account/two-factor*')];
   @endphp
@@ -87,9 +104,11 @@
           <span class="d-none d-sm-inline">SMNHS QR Code Attendance</span>
           <span class="d-sm-none">SMNHS Attendance</span>
         </span>
-        <span class="ms-auto small text-muted text-truncate d-none d-sm-inline" style="max-width: 40%;">
+        <span class="ms-auto"></span>
+        <span class="small text-muted text-truncate d-none d-sm-inline" style="max-width: 40%;">
           <i class="fas fa-user-circle me-1"></i>{{ auth()->user()->username }} · {{ auth()->user()->role }}
         </span>
+        <button type="button" class="btn btn-sm btn-outline-primary ms-2 text-nowrap" data-install-app hidden><i class="fas fa-download me-1"></i> Install app</button>
       </header>
 
       <main class="container-fluid py-4 px-3 px-md-4 flex-grow-1">
@@ -128,7 +147,7 @@
   <script src="{{ asset('assets/vendor/dataTables.bootstrap5.min.js') }}"></script>
   <script src="{{ asset('assets/vendor/dataTables.responsive.min.js') }}"></script>
   <script src="{{ asset('assets/vendor/responsive.bootstrap5.min.js') }}"></script>
-  <script src="{{ asset('assets/js/app.js') }}?v=2"></script>
+  <script src="{{ asset('assets/js/app.js') }}?v=3"></script>
   @stack('scripts')
 </body>
 </html>

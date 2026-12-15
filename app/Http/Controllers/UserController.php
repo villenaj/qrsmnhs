@@ -13,7 +13,7 @@ class UserController extends Controller
 	public function index()
 	{
 		return view('users', [
-			'users' => User::with('employee')->orderBy('role')->orderBy('username')->get(),
+			'users' => User::with(['employee', 'student', 'children'])->orderBy('role')->orderBy('username')->get(),
 			'roles' => User::ROLES,
 		]);
 	}
@@ -21,8 +21,10 @@ class UserController extends Controller
 	public function update(Request $request, $username)
 	{
 		$user = User::findOrFail($username);
+		// Learner and parent logins keep their role; only an employee's login can become staff.
+		$roles = ($user->isStudent() || $user->isParent()) ? [$user->role] : User::ROLES;
 		$data = $request->validate([
-			'role' => ['required', Rule::in(User::ROLES)],
+			'role' => ['required', Rule::in($roles)],
 			'enabled' => ['required', 'boolean'],
 		]);
 		$enabled = (bool) $data['enabled'];

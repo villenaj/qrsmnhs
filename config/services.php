@@ -19,6 +19,14 @@ return [
         'secret' => env('QR_SECRET'),
     ],
 
+    'webpush' => [
+        // Phone notifications. Make the pair with `php artisan webpush:keys`.
+        'public_key' => env('VAPID_PUBLIC_KEY'),
+        'private_key' => env('VAPID_PRIVATE_KEY'),
+        // A way for push services to reach the school if something goes wrong: mailto: or the site URL.
+        'subject' => env('VAPID_SUBJECT'),
+    ],
+
     'cloudinary' => [
         // cloudinary://API_KEY:API_SECRET@CLOUD_NAME, from the Cloudinary dashboard.
         'url' => env('CLOUDINARY_URL'),

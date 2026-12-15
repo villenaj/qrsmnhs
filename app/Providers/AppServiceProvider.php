@@ -26,6 +26,14 @@ class AppServiceProvider extends ServiceProvider
         // Roles: admins can do everything; timekeepers handle attendance; employees see their own DTR.
         Gate::define('staff', fn (User $user) => $user->isStaff());
         Gate::define('admin', fn (User $user) => $user->isAdmin());
+        // Logins tied to an employee record (their own DTR and leave).
+        Gate::define('employee', fn (User $user) => $user->employee !== null && !$user->isStudent() && !$user->isParent());
+        Gate::define('student', fn (User $user) => $user->isStudent() && $user->student !== null);
+        // Anyone whose email is a learner's guardian email, whatever their role.
+        Gate::define('family', fn (User $user) => $user->hasChildren());
+        // Learner attendance: staff see every section; an employee sees the sections they advise.
+        Gate::define('learners', fn (User $user) => $user->isStaff()
+            || ($user->employee && \App\Models\Student::active()->advisedBy($user->employee)->exists()));
 
         // Each limit has its own counter, keyed by the email being used as well as
         // the IP, so staff sharing the school's internet connection don't lock
@@ -43,6 +51,6 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinute(30)->by('ip:' . $request->ip()),
         ]);
 
-        RateLimiter::for('scans', fn (Request $request) => Limit::perMinute(120)->by('token:' . ($request->user()?->currentAccessToken()?->id ?? $request->ip())));
+        RateLimiter::for('scans', fn (Request $request) => Limit::perMinute(600)->by('token:' . ($request->user()?->currentAccessToken()?->id ?? $request->ip())));
     }
 }

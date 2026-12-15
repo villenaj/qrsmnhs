@@ -33,6 +33,8 @@ Set these in Heroku → Settings → Config Vars (or `heroku config:set NAME=val
 | `RECORDS_RETENTION_YEARS` | Optional. Years of records to keep; `records:prune` removes older ones. Leave empty until the school decides |
 | `BACKUP_KEY` | **Required for uploaded backups.** Make it with `php artisan backup:key` (locally or `heroku run`), set it here, **and store a copy in the school's password manager**: without it backups can't be restored |
 | `TWO_FACTOR_REQUIRED_ROLES` | Default `Admin`: administrators must set up two-step sign-in at their next sign-in. Add `Timekeeper` to require it for them too |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | **Required for phone notifications.** Make the keys once with `php artisan webpush:keys` (locally or `heroku run`) and set all three; `VAPID_SUBJECT` is a contact such as `mailto:ict@school.edu.ph`. Keep them: new keys stop every phone's notifications until each one turns them on again |
+| `LEARNER_CLASS_START` | When learners are tardy. Default `07:30` |
 | `SESSION_LIFETIME`, `SESSION_EXPIRE_ON_CLOSE` | Defaults 60 minutes idle and sign out when the browser closes. Only set them to change that |
 
 Remove config vars the site no longer uses: `ONESIGNAL_*`, `CLOUDINARY_UPLOAD_PRESET`, `CLOUDINARY_NOTIFICATION_URL`, `CACHE_DRIVER` (now `CACHE_STORE`), `BROADCAST_DRIVER`.
@@ -54,7 +56,8 @@ Remove config vars the site no longer uses: `ONESIGNAL_*`, `CLOUDINARY_UPLOAD_PR
   - changes every login whose role isn't Admin to **Employee**;
   - **signs out every scanner phone**: phones now sign in as devices with a setup code, not with an admin's password;
   - records each offline scan's phone time and clock difference;
-  - adds grace periods and flexible hours to schedules, leave requests, and two-step sign-in.
+  - adds grace periods and flexible hours to schedules, leave requests, and two-step sign-in;
+  - adds learners, their scans, parent and learner logins, and phone notification subscriptions.
 
 - [ ] Clear the caches: `heroku run php artisan optimize:clear`.
 - [ ] Schedule daily backups: add the Heroku Scheduler add-on (`heroku addons:create scheduler:standard`), open it, and add the job `php artisan backup:export --upload` daily. It needs `CLOUDINARY_URL`. Run it once by hand to check: `heroku run php artisan backup:export --upload`.
@@ -74,5 +77,8 @@ Remove config vars the site no longer uses: `ONESIGNAL_*`, `CLOUDINARY_UPLOAD_PR
 - [ ] Give the timekeepers their role on the **Users** page (they first create their login from the sign-in page). Everyone else is an Employee and sees only their own DTR.
 - [ ] Add schedules for staff who don't keep office hours (guards, utility) on the **Schedules** page, and choose them on the Employees page.
 - [ ] Add this year's holidays on the **Holidays** page, or the DTR counts them as absences.
+- [ ] Add the learners: **Learners → Import** with the template (one CSV per grade is fine), check the advisers, then **Print QR cards**. Learner cards need the updated scanner app.
+- [ ] Turn on notifications on your own phone (**Notifications → Turn on notifications**) and press **Send a test**. If nothing arrives, check the `VAPID_*` vars.
+- [ ] Email: if parents choose email for every scan, a free Gmail account (about 500 emails a day) won't be enough for a whole school. Phone notifications have no limit; encourage those, or use a mail service with a higher limit.
 - [ ] Check the privacy notice (link at the bottom of every page) shows the right contact.
 - [ ] Give staff the [user guide](docs/USER-GUIDE.md).

@@ -1,7 +1,7 @@
 @extends('auth.card', ['image' => 'smnhsemblem.jpg'])
 @section('heading', 'Choose your username and password')
 @section('form')
-  <p class="small text-muted mb-3">Hello {{ $employee->firstname }}. Your account will use <strong>{{ $employee->email }}</strong>.</p>
+  <p class="small text-muted mb-3">Hello{{ $name ? ' ' . $name : '' }}. Your account will use <strong>{{ $email }}</strong>.</p>
   <form class="user" method="POST" action="{{ request()->fullUrl() }}" accept-charset="utf-8">
     @csrf
     <div class="mb-3">

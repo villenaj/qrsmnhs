@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Employee;
+use App\Models\Student;
 use App\Models\User;
 use App\Notifications\SetUpAccount;
 use App\Support\Audit;
@@ -10,18 +11,23 @@ use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Validation\Rules\Password as PasswordRule;
 
 /**
  * Signing in and out, registering, confirming email and passwords.
  *
- * None of the answers given before a correct password reveal whether an email
- * belongs to an employee or has an account.
+ * Employees, learners and parents register with the email the school has for
+ * them: on the employee record, the learner record, or as a learner's guardian
+ * email. None of the answers given before a correct password reveal whether an
+ * email is known or has an account.
  */
 class AuthController extends Controller
 {
 	private const WRONG_LOGIN = 'That email and password don\'t match an account.';
+
+	public const LINK_SENT = 'If the school has that email on record, we\'ve sent it a link to set up the account. Check your inbox (and spam folder).';
 
 	// ----- Sign in -----
 
@@ -79,19 +85,26 @@ class AuthController extends Controller
 	public function sendSignupLink(Request $request)
 	{
 		$email = $request->validate(['email' => 'required|email'])['email'];
+		$lower = strtolower(trim($email));
 		$employee = Employee::active()->where('email', $email)->first();
+		$student = $employee ? null : Student::active()->where('email', $lower)->first();
+		$guardian = !$employee && !$student && Student::active()->where('guardian_email', $lower)->exists();
 
-		if ($employee) {
+		if ($employee || $student || $guardian) {
 			if (User::where('email', $email)->exists()) {
 				// Already registered: a password reset link is the useful thing to send.
 				Password::sendResetLink(['email' => $email]);
+			} elseif ($employee) {
+				$employee->notify(new SetUpAccount('signup.complete', ['employee' => $employee->id], $employee->firstname));
+			} elseif ($student) {
+				Notification::route('mail', $lower)->notify(new SetUpAccount('signup.learner', ['student' => $student->id], $student->firstname));
 			} else {
-				$employee->notify(new SetUpAccount($employee));
+				Notification::route('mail', $lower)->notify(new SetUpAccount('signup.parent', ['email' => $lower]));
 			}
 		}
 
 		// Same answer either way.
-		return back()->with('status', 'If that email is on an employee record, we\'ve sent it a link to set up the account. Check your inbox (and spam folder).');
+		return back()->with('status', self::LINK_SENT);
 	}
 
 	public function completeSignupForm(Employee $employee)
@@ -100,7 +113,7 @@ class AuthController extends Controller
 			return redirect('/login')->with('status', 'This account is already set up. Sign in, or use "Forgot password?".');
 		}
 
-		return view('auth.complete-signup', ['employee' => $employee]);
+		return view('auth.complete-signup', ['name' => $employee->firstname, 'email' => $employee->email]);
 	}
 
 	public function completeSignup(Request $request, Employee $employee)
@@ -132,6 +145,88 @@ class AuthController extends Controller
 		$request->session()->regenerate();
 
 		return redirect($user->homeUrl())->with('status', 'Welcome! Your account is ready.');
+	}
+
+	public function completeLearnerSignupForm(Student $student)
+	{
+		if ($done = $this->learnerAlreadySetUp($student)) {
+			return $done;
+		}
+
+		return view('auth.complete-signup', ['name' => $student->firstname, 'email' => $student->email]);
+	}
+
+	public function completeLearnerSignup(Request $request, Student $student)
+	{
+		if ($done = $this->learnerAlreadySetUp($student)) {
+			return $done;
+		}
+
+		return $this->createLogin($request, $student->email, User::STUDENT, ['student_id' => $student->id]);
+	}
+
+	public function completeParentSignupForm(Request $request)
+	{
+		$email = (string) $request->query('email');
+		if ($done = $this->parentAlreadySetUp($email)) {
+			return $done;
+		}
+
+		return view('auth.complete-signup', ['name' => null, 'email' => $email]);
+	}
+
+	public function completeParentSignup(Request $request)
+	{
+		$email = (string) $request->query('email');
+		if ($done = $this->parentAlreadySetUp($email)) {
+			return $done;
+		}
+
+		return $this->createLogin($request, $email, User::PARENT);
+	}
+
+	private function learnerAlreadySetUp(Student $student)
+	{
+		if (!$student->active || !$student->email || $student->user()->exists() || User::where('email', $student->email)->exists()) {
+			return redirect('/login')->with('status', 'This account is already set up. Sign in, or use "Forgot password?".');
+		}
+
+		return null;
+	}
+
+	private function parentAlreadySetUp(string $email)
+	{
+		if (!Student::active()->where('guardian_email', $email)->exists() || User::where('email', $email)->exists()) {
+			return redirect('/login')->with('status', 'This account is already set up. Sign in, or use "Forgot password?".');
+		}
+
+		return null;
+	}
+
+	/** A learner's or parent's login, after the emailed link proved the address. */
+	private function createLogin(Request $request, string $email, string $role, array $attributes = [])
+	{
+		$data = $request->validate([
+			'username' => ['required', 'string', 'max:50', 'alpha_dash', 'unique:users,username'],
+			'password' => ['required', 'confirmed', PasswordRule::min(8)],
+		], ['username.unique' => 'This username is already taken.']);
+
+		$user = new User;
+		$user->forceFill($attributes + [
+			'username' => $data['username'],
+			'email' => $email,
+			'password' => Hash::make($data['password']),
+			'role' => $role,
+			'email_verified_at' => now(),
+		]);
+		$user->save();
+
+		Audit::as($user->username, fn () => Audit::record('user.registered', "{$user->username} registered as {$user->role}", 'user', $user->username));
+
+		Auth::login($user);
+		$request->session()->regenerate();
+
+		return redirect($user->homeUrl())->with('status', 'Welcome! Your account is ready. Turn on notifications to hear about arrivals and departures.');
 	}
 
 	// ----- Email confirmation for accounts made before registration links -----

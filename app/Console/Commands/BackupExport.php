@@ -20,8 +20,8 @@ class BackupExport extends Command
 {
     /** In restore order: a table comes after the tables it refers to. */
     public const TABLES = [
-        'schedules', 'employees', 'users', 'attendances', 'events', 'holidays', 'leaves', 'leave_requests',
-        'dtr_signoffs', 'scanner_devices', 'scan_logs', 'audit_logs',
+        'schedules', 'employees', 'students', 'users', 'attendances', 'student_scans', 'events', 'holidays', 'leaves', 'leave_requests',
+        'dtr_signoffs', 'scanner_devices', 'scan_logs', 'push_subscriptions', 'audit_logs',
     ];
 
     protected $signature = 'backup:export

@@ -3,21 +3,23 @@
 @section('content')
 <div class="page-header">
   <h1>Users</h1>
-  <p class="subtitle">Who can sign in, and what they can do. People set up their own login from the sign-in page with the email on their employee record.</p>
+  <p class="subtitle">Who can sign in, and what they can do. People set up their own login from the sign-in page with the email the school has for them: on their employee record, their learner record, or as a learner's parent or guardian.</p>
 </div>
 @include('partials.flash')
 
 <div class="row g-3 mb-4 small">
   <div class="col-md-4"><div class="p-3 bg-white rounded shadow-sm h-100"><strong>Admin</strong><br>Everything: employees, QR cards, schedules, users, scanner devices and the change history.</div></div>
   <div class="col-md-4"><div class="p-3 bg-white rounded shadow-sm h-100"><strong>Timekeeper</strong><br>Attendance: corrections, leave and leave requests, holidays, verifying DTRs, and events. Can view employees.</div></div>
-  <div class="col-md-4"><div class="p-3 bg-white rounded shadow-sm h-100"><strong>Employee</strong><br>Their own DTR only: view, print and certify it.</div></div>
+  <div class="col-md-4"><div class="p-3 bg-white rounded shadow-sm h-100"><strong>Employee</strong><br>Their own DTR only: view, print and certify it. Advisers also see their class's attendance.</div></div>
+  <div class="col-md-6"><div class="p-3 bg-white rounded shadow-sm h-100"><strong>Student</strong><br>Their own gate attendance.</div></div>
+  <div class="col-md-6"><div class="p-3 bg-white rounded shadow-sm h-100"><strong>Parent</strong><br>The attendance of the learners whose guardian email is theirs, with a notification for each arrival and departure.</div></div>
 </div>
 
 <div class="card shadow-sm">
   <div class="card-body">
     <table class="table table-striped w-100" id="usersTable">
       <thead>
-        <tr><th data-priority="1">User</th><th data-priority="4">Employee</th><th data-priority="5">Email</th><th data-priority="2">Access</th></tr>
+        <tr><th data-priority="1">User</th><th data-priority="4">Person</th><th data-priority="5">Email</th><th data-priority="2">Access</th></tr>
       </thead>
       <tbody>
         @foreach ($users as $user)
@@ -27,15 +29,28 @@
               @if ($user->is(auth()->user()))<span class="badge bg-light text-muted border">you</span>@endif
               @if ($user->employee && !$user->employee->active)<span class="badge bg-secondary">employee inactive</span>@endif
             </td>
-            <td>{{ $user->employee?->full_name ?? '—' }}</td>
+            <td>
+              @if ($user->isStudent())
+                {{ $user->student?->full_name ?? '—' }} <span class="small text-muted">{{ $user->student?->class_label }}</span>
+              @elseif ($user->isParent())
+                <span class="small">Parent of {{ $user->children->pluck('firstname')->join(', ') ?: '—' }}</span>
+              @else
+                {{ $user->employee?->full_name ?? '—' }}
+              @endif
+            </td>
             <td class="text-break">{{ $user->email }}</td>
             <td>
               <form method="POST" action="{{ route('users.update', $user->username) }}" class="d-flex flex-wrap align-items-center gap-2">
                 @csrf
                 @method('PATCH')
-                <select class="form-select form-select-sm w-auto" name="role" aria-label="Role for {{ $user->username }}">
-                  @foreach ($roles as $role)<option @selected($user->role === $role)>{{ $role }}</option>@endforeach
-                </select>
+                @if ($user->isStudent() || $user->isParent())
+                  <input type="hidden" name="role" value="{{ $user->role }}">
+                  <span class="badge bg-light text-dark border">{{ $user->role }}</span>
+                @else
+                  <select class="form-select form-select-sm w-auto" name="role" aria-label="Role for {{ $user->username }}">
+                    @foreach ($roles as $role)<option @selected($user->role === $role)>{{ $role }}</option>@endforeach
+                  </select>
+                @endif
                 <select class="form-select form-select-sm w-auto" name="enabled" aria-label="Login for {{ $user->username }}">
                   <option value="1" @selected(!$user->disabled_at)>Can sign in</option>
                   <option value="0" @selected((bool) $user->disabled_at)>Login off</option>

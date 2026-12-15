@@ -7,8 +7,12 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\EventController;
 use App\Http\Controllers\HolidayController;
+use App\Http\Controllers\LearnerAttendanceController;
 use App\Http\Controllers\LeaveController;
 use App\Http\Controllers\LeaveRequestController;
+use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\PwaController;
+use App\Http\Controllers\StudentController;
 use App\Http\Controllers\TwoFactorController;
 use App\Http\Controllers\ScannerDeviceController;
 use App\Http\Controllers\ScheduleController;
@@ -18,6 +22,10 @@ use Illuminate\Support\Facades\Route;
 // ---------- Public ----------
 
 Route::view('/privacy', 'privacy')->name('privacy');
+
+// Installing the site on a phone (the service worker itself is public/sw.js).
+Route::get('/manifest.webmanifest', [PwaController::class, 'manifest'])->name('manifest');
+Route::get('/home', [PwaController::class, 'home'])->name('home');
 
 // ---------- Signed out only ----------
 
@@ -32,6 +40,10 @@ Route::middleware('guest')->group(function () {
     Route::post('/signup', [AuthController::class, 'sendSignupLink'])->name('signup.send')->middleware('throttle:email-links');
     Route::get('/signup/complete/{employee}', [AuthController::class, 'completeSignupForm'])->name('signup.complete')->middleware('signed');
     Route::post('/signup/complete/{employee}', [AuthController::class, 'completeSignup'])->name('signup.store')->middleware(['signed', 'throttle:login']);
+    Route::get('/signup/learner/{student}', [AuthController::class, 'completeLearnerSignupForm'])->name('signup.learner')->middleware('signed');
+    Route::post('/signup/learner/{student}', [AuthController::class, 'completeLearnerSignup'])->name('signup.learner.store')->middleware(['signed', 'throttle:login']);
+    Route::get('/signup/parent', [AuthController::class, 'completeParentSignupForm'])->name('signup.parent')->middleware('signed');
+    Route::post('/signup/parent', [AuthController::class, 'completeParentSignup'])->name('signup.parent.store')->middleware(['signed', 'throttle:login']);
 
     // Forgotten password (the email link points to password.reset)
     Route::get('/forgot-password', [AuthController::class, 'forgotPassword'])->name('password.request');
@@ -60,12 +72,34 @@ Route::middleware(['auth', 'active', 'two-factor'])->group(function () {
     Route::post('/account/two-factor/disable', [TwoFactorController::class, 'disable'])->name('two-factor.disable');
     Route::post('/account/two-factor/recovery-codes', [TwoFactorController::class, 'newRecoveryCodes'])->name('two-factor.codes');
 
+    // Phone notifications and, for parents, email
+    Route::get('/account/notifications', [NotificationController::class, 'show'])->name('notifications');
+    Route::post('/account/notifications/subscribe', [NotificationController::class, 'subscribe'])->name('notifications.subscribe');
+    Route::post('/account/notifications/unsubscribe', [NotificationController::class, 'unsubscribe'])->name('notifications.unsubscribe');
+    Route::post('/account/notifications/test', [NotificationController::class, 'test'])->name('notifications.test')->middleware('throttle:6,1');
+    Route::post('/account/notifications/email', [NotificationController::class, 'email'])->name('notifications.email');
+    Route::delete('/account/notifications/devices/{id}', [NotificationController::class, 'forget'])->name('notifications.forget');
+
     // Employees: their own DTR
-    Route::get('/my/dtr', [AttendanceController::class, 'myDtr'])->name('my.dtr');
-    Route::get('/my/dtr/print', [AttendanceController::class, 'myDtrPrint'])->name('my.dtr.print');
-    Route::post('/my/dtr/certify', [AttendanceController::class, 'certify'])->name('my.dtr.certify');
-    Route::post('/my/leave-requests', [LeaveRequestController::class, 'store'])->name('my.leave.store');
-    Route::post('/my/leave-requests/{id}/cancel', [LeaveRequestController::class, 'cancel'])->name('my.leave.cancel');
+    Route::middleware('can:employee')->group(function () {
+        Route::get('/my/dtr', [AttendanceController::class, 'myDtr'])->name('my.dtr');
+        Route::get('/my/dtr/print', [AttendanceController::class, 'myDtrPrint'])->name('my.dtr.print');
+        Route::post('/my/dtr/certify', [AttendanceController::class, 'certify'])->name('my.dtr.certify');
+        Route::post('/my/leave-requests', [LeaveRequestController::class, 'store'])->name('my.leave.store');
+        Route::post('/my/leave-requests/{id}/cancel', [LeaveRequestController::class, 'cancel'])->name('my.leave.cancel');
+    });
+
+    // Learners: their own gate attendance
+    Route::get('/my/attendance', [LearnerAttendanceController::class, 'mine'])->name('my.attendance')->middleware('can:student');
+
+    // Parents and guardians: their children's attendance
+    Route::get('/family', [LearnerAttendanceController::class, 'family'])->name('family')->middleware('can:family');
+
+    // Advisers (their sections) and staff (every section)
+    Route::middleware('can:learners')->group(function () {
+        Route::get('/learners/attendance', [LearnerAttendanceController::class, 'section'])->name('learners.attendance');
+        Route::get('/learners/attendance/export', [LearnerAttendanceController::class, 'export'])->name('learners.export');
+    });
 
     // ---------- Admins and timekeepers ----------
 
@@ -75,6 +109,7 @@ Route::middleware(['auth', 'active', 'two-factor'])->group(function () {
         Route::get('/dashboard/status', [AttendanceController::class, 'status'])->name('dashboard.status');
 
         Route::get('/employee', [EmployeeController::class, 'employee'])->name('employee');
+        Route::get('/students', [StudentController::class, 'index'])->name('students');
 
         Route::get('/attendance/morning', [AttendanceController::class, 'morning'])->name('morning');
         Route::get('/attendance/afternoon', [AttendanceController::class, 'afternoon'])->name('afternoon');
@@ -113,6 +148,15 @@ Route::middleware(['auth', 'active', 'two-factor'])->group(function () {
         Route::post('/employee/{id}/reactivate', [EmployeeController::class, 'reactivate'])->name('employee.reactivate');
         Route::post('/employee/{id}/replace-card', [EmployeeController::class, 'replaceCard'])->name('employee.replaceCard');
         Route::delete('/delete/{id}', [EmployeeController::class, 'delete'])->name('employee.delete');
+
+        Route::get('/students/qrcards', [StudentController::class, 'qrCards'])->name('students.qrcards');
+        Route::get('/students/template', [StudentController::class, 'template'])->name('students.template');
+        Route::post('/students', [StudentController::class, 'store'])->name('students.store');
+        Route::post('/students/import', [StudentController::class, 'import'])->name('students.import');
+        Route::patch('/students/{id}', [StudentController::class, 'update'])->name('students.update');
+        Route::post('/students/{id}/deactivate', [StudentController::class, 'deactivate'])->name('students.deactivate');
+        Route::post('/students/{id}/reactivate', [StudentController::class, 'reactivate'])->name('students.reactivate');
+        Route::post('/students/{id}/replace-card', [StudentController::class, 'replaceCard'])->name('students.replaceCard');
 
         Route::get('/schedules', [ScheduleController::class, 'index'])->name('schedules');
         Route::post('/schedules', [ScheduleController::class, 'store'])->name('schedules.store');

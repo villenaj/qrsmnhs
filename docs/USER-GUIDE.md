@@ -1,8 +1,11 @@
 # SMNHS Attendance: user guide
 
-This guide is for the people who use the attendance system at school: employees, the guard at the scanner, timekeepers and administrators. Read the part for your role.
+This guide is for the people who use the attendance system at school: employees, advisers, learners, parents, the guard at the scanner, timekeepers and administrators. Read the part for your role.
 
 - [Everyone: your login and your DTR](#everyone-your-login-and-your-dtr)
+- [The app and notifications](#the-app-and-notifications)
+- [Advisers: your class's attendance](#advisers-your-classs-attendance)
+- [Learners and parents](#learners-and-parents)
 - [Guards: the scanner at the gate](#guards-the-scanner-at-the-gate)
 - [Timekeepers: keeping the DTRs right](#timekeepers-keeping-the-dtrs-right)
 - [Administrators](#administrators)
@@ -29,15 +32,45 @@ This guide is for the people who use the attendance system at school: employees,
 
 **Your data.** The **Privacy** link at the bottom of every page explains what is recorded, who can see it and whom to contact.
 
+## The app and notifications
+
+**Install the app.** The website works as an app on your phone. On Android (Chrome), press **Install app** at the top of the page or choose **Install app** / **Add to Home screen** in the browser menu. On an iPhone (Safari), tap **Share** and then **Add to Home Screen**. On a computer, Chrome and Edge show an install icon in the address bar. The app opens without the browser bar; you sign in as usual.
+
+**Notifications.** Open **Notifications** and press **Turn on notifications**, then allow them when the phone asks. Press **Send a test** to check. Turn them on on each phone or computer where you want them; the page lists them, and you can remove one you no longer use. Parents get a notification each time their child scans at the gate. Employees get one when their leave request is decided.
+
+- **iPhone:** add the site to the Home Screen first, open it from there, and then turn on notifications (iOS 16.4 or later).
+- **No notifications?** Check that notifications for the browser or app aren't turned off in the phone's settings, and that battery saver isn't blocking it. If you blocked them by mistake, allow them again in the browser's site settings.
+
+## Advisers: your class's attendance
+
+If you're the adviser of a section, **My advisory class** shows your learners for the month: ✓ present, **T** tardy (first scan after 7:30 AM), ✗ absent, **H** holiday or suspension. Point at a mark to see the times. The boxes at the top show today: who is in school, who came and left, and who hasn't scanned. Use **Previous** and **Next** for other months.
+
+**Export SF2** downloads the month as a spreadsheet (CSV) in the order of the School Form 2: males first, then females, with `x` for absent and `T` for tardy, and totals. Use it to fill in the official SF2; check it against what you know (for example, a learner who forgot to scan but was in class). The file has learners' personal data: keep it in school files.
+
+If a learner's details or section are wrong, tell an administrator.
+
+## Learners and parents
+
+**Learners.** Scan your ID card at the gate each time you arrive and leave. Your parent or guardian gets a notification each time. Never scan someone else's card. If you lose your card, tell your adviser; the old card stops working once a new one is printed.
+
+**Your login.** On the sign-in page choose **Create an account** and type your email (learners: the email the school has for you; parents: the guardian email you gave the school). A link arrives by email; open it within an hour and choose a password. No email? Check your spam folder, then ask the adviser to check that the school has the right email.
+
+**Learners** see **My attendance**: each school day of the month, the arrival and departure times, and totals.
+
+**Parents** see **My children**: where each child is today (in school, or left at what time) and their month. If you have more than one child at the school and gave the same email for each, they're all there. Turn on notifications (above) to be told as soon as your child arrives or leaves. If you'd rather get an email for each scan, turn on **Also email me** on the Notifications page.
+
+A missing scan or a wrong absence? Tell the adviser.
+
 ## Guards: the scanner at the gate
 
 The scanner is a phone with the SMNHS Attendance Scanner app. An administrator sets it up; it doesn't need anyone's password.
 
-- **Each scan** shows the person's name, photo and what was recorded (for example, "AM in"). **Check that the face matches the photo.** If someone is scanning another person's card, don't let it pass: tell the timekeeper.
+- **Each scan** shows the person's name, photo and what was recorded (for example, "AM in", or "Arrived" and "Left" for learners). **Check that the face matches the photo.** If someone is scanning another person's card, don't let it pass: tell the timekeeper.
 - **Scanned twice by accident?** A second scan within a few minutes is ignored, so it does no harm.
 - **Wrong scan?** Press **Undo** on the result within 2 minutes. After that, tell the timekeeper which person and time, and they'll correct it.
 - **"Old card"** means the card was reported lost and a new one printed. Keep the old card and give it to an administrator.
-- **"Employee inactive"** means the person is no longer on the staff list.
+- **"Employee inactive"** means the person is no longer on the staff list, and a learner's card that says they're no longer enrolled stops working the same way.
+- **"Not an SMNHS ID card"** means the code isn't a school card.
 - **No internet?** Keep scanning. The app saves the scans with their time and sends them when the connection is back. The screen shows how many are waiting. Don't uninstall the app or clear its data while scans are waiting.
 - **Phone lost or stolen?** Tell an administrator at once so they can remove it.
 
@@ -95,5 +128,7 @@ The Users page also shows who has two-step sign-in. If someone lost their phone 
 **Change history.** Every change made on the site: employees added or edited, cards replaced, corrections, leave, holidays, verifications, role changes, devices and undone scans. Search by name, username or employee ID. Entries can't be changed or deleted.
 
 **Backups** run automatically every day if they were set up as described in DEPLOY.md. They're encrypted with a key kept by the school. If you're responsible for the server, check now and then that they're still running.
+
+**Learners.** On **Learners**, add a learner with **Add learner**, or import many at once with **Import**: download the template, fill one row per learner (LRN, names, sex, grade, section, the adviser's employee ID, the learner's email if any, and the parent or guardian's name, email and phone), and upload it. Learners already on file (same LRN) are updated. If a row has a mistake, nothing is imported and the page tells you which rows to fix. **Print QR cards** prints cards for a section or everyone. The **⋯** button has **Replace card** and **No longer enrolled** (records are kept; the card and login stop working). The guardian email is what lets a parent make a login and get notifications, so check it carefully.
 
 **Old records** are removed once a year with `records:prune`, if the school has set how long records are kept. See the README.

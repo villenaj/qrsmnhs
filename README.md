@@ -1,6 +1,6 @@
 # SMNHS QR Code Attendance
 
-The SMNHS attendance website, built with Laravel 13 (PHP 8.3 or later). Staff scan their QR card at the gate with the [SMNHS Attendance Scanner](../qrsmnhs-scanner) app. The site turns the scans into each employee's daily time record (DTR), with schedules, holidays, leave, corrections and monthly sign-off.
+The SMNHS attendance website, built with Laravel 13 (PHP 8.3 or later). Staff scan their QR card at the gate with the [SMNHS Attendance Scanner](../qrsmnhs-scanner) app. The site turns the scans into each employee's daily time record (DTR), with schedules, holidays, leave, corrections and monthly sign-off. Learners scan their own card at the same gate: advisers get a monthly attendance grid for their class (exported in the order of the DepEd SF2), and parents get a phone notification when their child arrives or leaves. The site installs as an app on phones (a PWA).
 
 How to use it day to day, for administrators, timekeepers, guards and employees, is in the [user guide](docs/USER-GUIDE.md).
 
@@ -10,9 +10,11 @@ How to use it day to day, for administrators, timekeepers, guards and employees,
 |---|---|
 | **Admin** | Everything: employees and QR cards, schedules, logins and roles, scanner devices, change history, plus what a timekeeper does |
 | **Timekeeper** | Attendance and DTRs: correct scans, add leave and official business, decide leave requests, add holidays, verify months, manage events. Can view the employee list but not change it |
-| **Employee** | Their own DTR: view, print and certify it, and request leave or official business |
+| **Employee** | Their own DTR: view, print and certify it, and request leave or official business. An employee who is a class adviser also sees their class's attendance |
+| **Student** | Their own attendance (arrivals and departures). Set automatically for a learner's login |
+| **Parent** | Their children's attendance, and notifications when they arrive or leave. Set automatically for a guardian's login |
 
-Admins change roles on the **Users** page. A new login is an Employee, unless the employee's position is Administrator.
+Admins change roles on the **Users** page. A new login is an Employee, unless the employee's position is Administrator. Student and Parent logins can't be changed to another role.
 
 ## Running locally
 
@@ -52,7 +54,7 @@ It asks for an email and a password. Without Docker, run `php artisan admin:crea
 
 ## Logins
 
-Employees make their own login: **Create an account** on the sign-in page asks only for their work email. If the email belongs to an active employee, a link to set a password is sent there; it works for 60 minutes. The page gives the same answer whatever email is typed, and so does a wrong password on the sign-in page, so neither shows who has an account.
+Employees, learners and parents make their own login: **Create an account** on the sign-in page asks only for an email. If it belongs to an active employee, to an enrolled learner, or is the guardian email of an enrolled learner, a link to set a password is sent there; it works for 60 minutes. A parent with several children at the school uses the same email for each of them and sees them all. An employee who is also a parent at the school sees their children from the same login. The page gives the same answer whatever email is typed, and so does a wrong password on the sign-in page, so neither shows who has an account.
 
 Admins can disable a login on the **Users** page. Deactivating an employee also stops their login.
 
@@ -74,6 +76,10 @@ Sessions end after 60 minutes without activity and when the browser is closed (`
 - **Scanner devices.** Each gate phone is added on the **Scanner devices** page and set up with a one-time code, so no one's password is stored on it. Removing a device signs it out at once. A wrong scan can be undone on the phone for 2 minutes; after that, a timekeeper corrects it.
 - **Offline scans.** The scanner keeps working without internet: scans are saved on the phone with the phone's time and sent when it reconnects. When they're sent, the server checks the phone's clock against its own and corrects the times if the phone was more than 2 minutes off. A saved scan arriving after later scans from another gate is put in its proper place. On the DTR, saved scans are marked, and those worth a second look (the phone's clock was off, the scan was sent an hour or more later, or an old app version couldn't report its clock) are highlighted before the month is verified.
 - **Night shifts** that started yesterday evening show on today's attendance pages and the dashboard.
+- **Learners.** Admins add learners one by one or import a CSV on the **Learners** page (**Import** has a template: LRN, name, sex, grade, section, adviser's employee ID, the learner's email and the guardian's name, email and phone). Importing updates learners already on file by LRN and adds the rest; if any line is wrong, nothing is imported and the page lists the problems. Learner cards are printed from the same page and scanned at the gate like employee cards. A learner's scans alternate: arrived, left, arrived again, and so on. A first scan after `LEARNER_CLASS_START` (default 07:30) is tardy.
+- **Class attendance.** **Learner attendance** shows a month for a section: present, tardy, absent and holidays, with totals per learner. Advisers see their own class (**My advisory class**); timekeepers and admins choose any section. **Export SF2** downloads the month as a CSV in the order of the DepEd School Form 2 (males first, then females, `x` for absent, `T` for tardy) to copy into the official form. It's a helper, not the official form itself.
+- **Notifications.** On **Notifications**, anyone can turn on phone notifications for that phone or computer (web push, free). Parents get one each time their child scans, and a correction if a scan is undone. Employees get one when their leave request is decided. Parents can also choose to get each scan by email; it's off by default, because a free Gmail account can send only about 500 emails a day.
+- **Install as an app.** The site is a PWA: on Android, **Install app** in the menu (or the button at the top); on an iPhone, **Share → Add to Home Screen**. It opens without the browser bar and is needed on an iPhone for notifications.
 - **Export.** **Daily time records → Export month** downloads everyone's totals for the month as a CSV file for Excel or Google Sheets: days present, absences, leave, lates, undertime, corrections, offline scans to check and sign-off. Each export is recorded in the change history.
 
 ## Backups
@@ -94,11 +100,11 @@ php artisan records:prune            # shows what would be removed
 php artisan records:prune --force    # removes it
 ```
 
-With `RECORDS_RETENTION_YEARS` set (for example `5`), this removes attendance, leave, leave requests, sign-offs, the scan log and the change history from before January 1st five years back, and employees deactivated before then who have nothing left, with their login and photo. Nothing is removed automatically: run it once a year, after a backup, when the school's records officer agrees. The retention period is the school's decision under its records rules.
+With `RECORDS_RETENTION_YEARS` set (for example `5`), this removes attendance, learner scans, leave, leave requests, sign-offs, the scan log and the change history from before January 1st five years back, and employees and learners no longer enrolled before then who have nothing left, with their login and photo. Nothing is removed automatically: run it once a year, after a backup, when the school's records officer agrees. The retention period is the school's decision under its records rules.
 
 ## Email
 
-Registration and password resets send email. Locally `MAIL_MAILER=log` writes each email to `storage/logs/laravel.log` instead of sending it, so you can open the links from there. On a real server, set the `MAIL_*` settings to an SMTP account (`.env.example` has the Gmail values).
+Registration, password resets and leave decisions send email, and so do learner scans for parents who chose email. Locally `MAIL_MAILER=log` writes each email to `storage/logs/laravel.log` instead of sending it, so you can open the links from there. On a real server, set the `MAIL_*` settings to an SMTP account (`.env.example` has the Gmail values).
 
 ## Tests
 
@@ -127,7 +133,13 @@ Settings in `.env` beyond the standard Laravel ones:
 | `ATTENDANCE_WORKDAYS` | Default workdays as numbers, 1 = Monday. Default `1,2,3,4,5` |
 | `ATTENDANCE_GRACE_MINUTES`, `ATTENDANCE_FLEX_UNTIL` | Grace period and latest time in (flexible hours) for the default office hours. Default none |
 | `ATTENDANCE_HOLIDAYS` | Extra holidays as comma-separated dates. Easier: the Holidays page |
+| `LEARNER_CLASS_START` | Learners scanning in after this time are tardy. Default `07:30` |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Keys for phone notifications. Make them with `php artisan webpush:keys`. `VAPID_SUBJECT` is a contact, e.g. `mailto:ict@school.edu.ph`. Without the keys, notifications are off. **Changing them stops every phone's notifications** until each one turns them on again |
 | `ATTENDANCE_NOON`, `ATTENDANCE_PM_START`, `ATTENDANCE_DUPLICATE_MINUTES` | Scanner slot rules for the default office hours; see `config/attendance.php` |
+
+## Phone notifications
+
+Notifications use web push, so they need the site on **https** (Heroku is) or `http://localhost`. On `http://192.168.x.x:8000` from a phone, the browser won't offer them; the rest of the site works. iPhones need iOS 16.4 or later and the site added to the Home Screen first. Locally, make keys with `docker compose exec app php artisan webpush:keys` and put them in `.env`.
 
 ## Scanner API
 

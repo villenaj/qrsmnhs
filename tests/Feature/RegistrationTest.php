@@ -15,7 +15,7 @@ class RegistrationTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const SENT = "If that email is on an employee record, we've sent it a link to set up the account. Check your inbox (and spam folder).";
+    private const SENT = "If the school has that email on record, we've sent it a link to set up the account. Check your inbox (and spam folder).";
 
     private function completeUrl($employee): string
     {

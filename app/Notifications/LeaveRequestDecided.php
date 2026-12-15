@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Models\LeaveRequest;
+use App\Notifications\Channels\WebPushChannel;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
@@ -15,7 +16,20 @@ class LeaveRequestDecided extends Notification
 
     public function via($notifiable): array
     {
-        return ['mail'];
+        return ['mail', WebPushChannel::class];
+    }
+
+    public function toWebPush($notifiable): array
+    {
+        $r = $this->leaveRequest;
+        $approved = $r->status === LeaveRequest::APPROVED;
+
+        return [
+            'title' => "{$r->type} " . ($approved ? 'approved' : 'not approved'),
+            'body' => $r->span() . ($r->decision_note ? ' · ' . $r->decision_note : ''),
+            'url' => route('my.dtr', ['month' => $r->start_date->format('Y-m')]),
+            'tag' => 'leave-request-' . $r->id,
+        ];
     }
 
     public function toMail($notifiable): MailMessage

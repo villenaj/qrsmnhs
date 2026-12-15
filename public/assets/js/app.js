@@ -1,4 +1,4 @@
-// Site-wide behaviour: the phone sidebar drawer and table defaults.
+// Site-wide behaviour: the phone sidebar drawer, table defaults, and installing the site as an app.
 (function () {
   'use strict';
 
@@ -47,4 +47,34 @@
       },
     });
   }
+
+  // ---------- Installable app (PWA) ----------
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('/sw.js').catch(function () { /* the site still works without it */ });
+    });
+  }
+
+  // Chrome and Edge offer installing; show our own button for it.
+  let installPrompt = null;
+  function showInstall(show) {
+    document.querySelectorAll('[data-install-app]').forEach(function (el) { el.hidden = !show; });
+  }
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault();
+    installPrompt = e;
+    showInstall(true);
+  });
+  window.addEventListener('appinstalled', function () {
+    installPrompt = null;
+    showInstall(false);
+  });
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest('[data-install-app]') || !installPrompt) return;
+    installPrompt.prompt();
+    installPrompt.userChoice.finally(function () {
+      installPrompt = null;
+      showInstall(false);
+    });
+  });
 })();

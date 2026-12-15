@@ -7,16 +7,25 @@ use App\Models\Attendance;
 use App\Models\Employee;
 use App\Models\ScanLog;
 use App\Models\ScannerDevice;
+use App\Models\Student;
+use App\Models\StudentScan;
+use App\Notifications\LearnerScanned;
 use App\Support\Audit;
 use App\Support\AttendanceRecorder;
 use App\Support\EmployeeQr;
+use App\Support\LearnerScanRecorder;
+use App\Support\StudentQr;
 use Carbon\Carbon;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Throwable;
+
+use function Illuminate\Support\defer;
 
 /**
- * JSON API for the SMNHS QR scanner app.
+ * JSON API for the SMNHS QR scanner app. It reads employee cards and learner
+ * cards; parents are notified when their child's card is scanned.
  *
  * An admin adds the device on the website and gets a one-time setup code; the
  * app trades it for a token with the "scanner" ability. Every scan is logged.
@@ -28,6 +37,9 @@ class ScannerController extends Controller
 
     /** Oldest queued (offline) scan that is still accepted. */
     public const OFFLINE_MAX_HOURS = 72;
+
+    /** Most scans listed under the camera (a school gate sees hundreds a morning). */
+    public const TODAY_LIMIT = 200;
 
     public function enroll(Request $request)
     {
@@ -124,8 +136,11 @@ class ScannerController extends Controller
         }
 
         $card = EmployeeQr::parse($data['code']);
+        if (!$card && ($learnerCard = StudentQr::parse($data['code']))) {
+            return $this->scanLearner($learnerCard, $device, $data['client_id'], $at, $offline, $clock);
+        }
         if (!$card) {
-            return $log('invalid', null, ['status' => 'invalid', 'message' => 'This is not a valid SMNHS employee QR code.'], 422);
+            return $log('invalid', null, ['status' => 'invalid', 'message' => 'This is not a valid SMNHS ID card.'], 422);
         }
 
         $employee = Employee::find($card['id']);
@@ -154,6 +169,63 @@ class ScannerController extends Controller
         ], 200, $result);
     }
 
+    /** A learner's card: record the arrival or departure and tell their parents. */
+    private function scanLearner(array $card, ScannerDevice $device, string $clientId, Carbon $at, bool $offline, array $clock)
+    {
+        $student = Student::find($card['id']);
+        $respond = fn (string $status, array $body, int $code, ?array $result = null) => $this->logAndRespond(
+            $device, $clientId, $status, null, $at, $offline, $body, $code, $result, $clock,
+            ['student_id' => $student?->id, 'student_scan_id' => $status === 'recorded' ? $result['scan']->id : null],
+        );
+
+        if (!$student) {
+            return $respond('unknown', ['status' => 'unknown', 'message' => 'No learner found for this QR code.'], 404);
+        }
+        if (!$student->active) {
+            return $respond('inactive', ['status' => 'inactive', 'message' => "{$student->full_name} is no longer enrolled.", 'employee' => $this->learnerJson($student)], 422);
+        }
+        if ($card['version'] !== max(1, (int) $student->card_version)) {
+            return $respond('replaced', ['status' => 'replaced', 'message' => "This card was replaced. Use {$student->firstname}'s new card, and keep this one.", 'employee' => $this->learnerJson($student)], 422);
+        }
+
+        $result = app(LearnerScanRecorder::class)->record($student, $at);
+        $recorded = $result['status'] === 'recorded';
+
+        $response = $respond($result['status'], [
+            'status' => $result['status'],
+            'message' => $result['message'],
+            'slot' => $result['slot'],
+            'slot_label' => StudentScan::label($result['slot']),
+            'time' => $result['time']->toIso8601String(),
+            'employee' => $this->learnerJson($student),
+            'can_undo' => $recorded && !$offline,
+            'offline' => $offline,
+        ], 200, $result);
+
+        if ($recorded) {
+            $this->alertGuardians($student, $result['scan']->id, $result['scan']->direction, $result['scan']->scanned_at);
+        }
+
+        return $response;
+    }
+
+    /**
+     * Notifies the learner's parents once the scanner has its answer, so a slow
+     * push or mail server never holds up the line at the gate.
+     */
+    private function alertGuardians(Student $student, int $scanId, string $direction, Carbon $at, bool $undone = false): void
+    {
+        defer(function () use ($student, $scanId, $direction, $at, $undone) {
+            foreach ($student->guardians()->get() as $guardian) {
+                try {
+                    $guardian->notify(new LearnerScanned($student, $scanId, $direction, $at, $undone));
+                } catch (Throwable $e) {
+                    report($e);
+                }
+            }
+        });
+    }
+
     /**
      * Takes back an accidental scan, within a couple of minutes, from the device that made it.
      */
@@ -166,6 +238,10 @@ class ScannerController extends Controller
         }
 
         $refuse = fn (string $message) => response()->json(['message' => $message], 422);
+
+        if ($log->student_id) {
+            return $this->undoLearner($log, $device, $refuse);
+        }
 
         if ($log->status !== 'recorded' || $log->offline || !$log->slot || !$log->attendance_id) {
             return $refuse('Only a scan just recorded on this device can be undone.');
@@ -198,6 +274,39 @@ class ScannerController extends Controller
         });
     }
 
+    private function undoLearner(ScanLog $log, ScannerDevice $device, callable $refuse)
+    {
+        if ($log->status !== 'recorded' || $log->offline || !$log->student_scan_id) {
+            return $refuse('Only a scan just recorded on this device can be undone.');
+        }
+        if ($log->undone_at) {
+            return $refuse('This scan was already undone.');
+        }
+        if ($log->created_at->lt(now()->subMinutes(self::UNDO_MINUTES))) {
+            return $refuse('It\'s too late to undo this scan. Ask an adviser or the timekeeper to correct it.');
+        }
+
+        return DB::transaction(function () use ($log, $device, $refuse) {
+            $scan = StudentScan::lockForUpdate()->find($log->student_scan_id);
+            if (!$scan) {
+                return $refuse('This scan was already removed.');
+            }
+            $student = Student::find($scan->student_id);
+            $date = $scan->date->toDateString();
+            $scan->delete();
+            LearnerScanRecorder::renumber($student->id, $date);
+            $log->undone_at = now();
+            $log->save();
+
+            $label = StudentScan::label($log->slot);
+            Audit::as('device: ' . $device->name, fn () => Audit::record('scan.undone',
+                "Undid {$student->full_name}'s scan ({$label}) at " . $log->scanned_at->format('g:i A') . ' on the scanner', 'student', $student->id));
+            $this->alertGuardians($student, $log->student_scan_id, $log->slot, $log->scanned_at, true);
+
+            return response()->json(['message' => "$label removed.", 'slot' => $log->slot]);
+        });
+    }
+
     /**
      * Today's scans, newest first, for the list under the camera.
      */
@@ -222,12 +331,24 @@ class ScannerController extends Controller
             }
         }
 
+        $learnerScans = StudentScan::with('student')->where('date', $today->toDateString())->orderByDesc('scanned_at')->limit(self::TODAY_LIMIT)->get();
+        foreach ($learnerScans as $scan) {
+            if ($scan->student) {
+                $entries[] = [
+                    'slot' => $scan->direction . '-' . $scan->id,
+                    'slot_label' => StudentScan::label($scan->direction),
+                    'time' => $scan->scanned_at->toIso8601String(),
+                    'employee' => $this->learnerJson($scan->student),
+                ];
+            }
+        }
+
         usort($entries, fn ($a, $b) => strcmp($b['time'], $a['time']));
 
-        return response()->json(['date' => Carbon::today()->toDateString(), 'entries' => $entries]);
+        return response()->json(['date' => Carbon::today()->toDateString(), 'entries' => array_slice($entries, 0, self::TODAY_LIMIT)]);
     }
 
-    private function logAndRespond(ScannerDevice $device, string $clientId, string $status, ?Employee $employee, Carbon $at, bool $offline, array $body, int $code, ?array $result, array $clock = [])
+    private function logAndRespond(ScannerDevice $device, string $clientId, string $status, ?Employee $employee, Carbon $at, bool $offline, array $body, int $code, ?array $result, array $clock = [], array $extra = [])
     {
         $recordedSlot = $status === 'recorded' ? $result['slot'] : null;
 
@@ -238,10 +359,10 @@ class ScannerController extends Controller
                 'client_id' => $clientId,
                 'status' => $status,
                 'slot' => $recordedSlot,
-                'attendance_id' => $result['attendance']?->idattend ?? null,
+                'attendance_id' => ($result['attendance'] ?? null)?->idattend,
                 'scanned_at' => $at,
                 'offline' => $offline,
-            ] + $clock);
+            ] + $clock + $extra);
         } catch (QueryException $e) {
             // The same scan arrived twice at once: answer with the first one.
             if ($previous = ScanLog::where('client_id', $clientId)->first()) {
@@ -268,6 +389,18 @@ class ScannerController extends Controller
         }
 
         return response()->json($body, $saved['code']);
+    }
+
+    /** A learner, in the shape the app shows for any card. Ids start with L so they never match an employee's. */
+    private function learnerJson(Student $student): array
+    {
+        return [
+            'id' => 'L' . $student->id,
+            'name' => $student->full_name,
+            'position' => $student->class_label,
+            'photo_url' => $student->photo_url,
+            'kind' => 'learner',
+        ];
     }
 
     private function employeeJson(Employee $employee): array

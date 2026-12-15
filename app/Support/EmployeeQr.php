@@ -33,8 +33,14 @@ class EmployeeQr
     /** The employee's QR code as an inline SVG image. */
     public static function svg(Employee $employee, int $size = 220): string
     {
+        return self::svgOf(self::payload($employee), $size);
+    }
+
+    /** Any text as an inline SVG QR code. */
+    public static function svgOf(string $text, int $size = 220): string
+    {
         $writer = new Writer(new ImageRenderer(new RendererStyle($size, 1), new SvgImageBackEnd()));
-        $svg = $writer->writeString(self::payload($employee), 'UTF-8', ErrorCorrectionLevel::M());
+        $svg = $writer->writeString($text, 'UTF-8', ErrorCorrectionLevel::M());
 
         // Drop the XML declaration so the SVG can be placed inside HTML.
         return preg_replace('/^<\?xml[^>]*>\s*/', '', $svg);
@@ -66,7 +72,8 @@ class EmployeeQr
         return ['id' => $parts[1], 'version' => $version];
     }
 
-    private static function sign(string $base): string
+    /** Signature for card text; the prefix in $base keeps employee and learner cards apart. */
+    public static function sign(string $base): string
     {
         $secret = config('services.qr.secret') ?: config('app.key');
 

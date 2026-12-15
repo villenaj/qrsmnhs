@@ -15,7 +15,7 @@ class ScanLog extends Model
     public const LATE_SEND_MINUTES = 60;
 
     protected $fillable = [
-        'scanner_device_id', 'idemp', 'client_id', 'status', 'slot', 'attendance_id',
+        'scanner_device_id', 'idemp', 'student_id', 'client_id', 'status', 'slot', 'attendance_id', 'student_scan_id',
         'scanned_at', 'device_time', 'clock_offset', 'offline', 'response',
     ];
 

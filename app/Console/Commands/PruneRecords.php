@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\Employee;
+use App\Models\Student;
 use App\Models\User;
 use App\Support\Audit;
 use App\Support\PhotoStore;
@@ -15,9 +16,10 @@ use Illuminate\Support\Facades\DB;
  * so personal data isn't kept longer than the school decided. Without --force
  * it only shows what would be removed.
  *
- * Removed: attendance, leave, leave requests, DTR sign-offs, the scan log and
- * the change history from before the cutoff; and employees deactivated before
- * the cutoff who have no records left, with their login and photo.
+ * Removed: attendance, learners' gate scans, leave, leave requests, DTR
+ * sign-offs, the scan log and the change history from before the cutoff; and
+ * employees and learners who left before the cutoff and have no records left,
+ * with their login and photo.
  * Run backup:export first if a final copy must be kept.
  */
 class PruneRecords extends Command
@@ -43,6 +45,7 @@ class PruneRecords extends Command
         $date = $cutoff->toDateString();
         $queries = [
             'attendance days' => DB::table('attendances')->where('date', '<', $date),
+            'learner gate scans' => DB::table('student_scans')->where('date', '<', $date),
             'leave entries' => DB::table('leaves')->where('end_date', '<', $date),
             'leave requests' => DB::table('leave_requests')->where('end_date', '<', $date),
             'DTR sign-offs' => DB::table('dtr_signoffs')->where('month', '<', $cutoff->format('Y-m')),
@@ -58,6 +61,9 @@ class PruneRecords extends Command
         }
         $leavers = $this->leaversWithNothingLeft($cutoff);
         $this->line(sprintf('  %-24s %d', 'former employees', $leavers->count()) . ($leavers->isNotEmpty() ? ' (deactivated before then, with no later records)' : ''));
+        $formerLearners = Student::where('active', false)->where('deactivated_at', '<', $cutoff->toDateTimeString())
+            ->whereDoesntHave('scans', fn ($q) => $q->where('date', '>=', $date))->get();
+        $this->line(sprintf('  %-24s %d', 'former learners', $formerLearners->count()) . ($formerLearners->isNotEmpty() ? ' (no longer enrolled before then, with no later scans)' : ''));
 
         if (!$this->option('force')) {
             $this->newLine();
@@ -66,7 +72,7 @@ class PruneRecords extends Command
         }
 
         $removedPhotos = [];
-        DB::transaction(function () use ($queries, $leavers, &$removedPhotos) {
+        DB::transaction(function () use ($queries, $leavers, $formerLearners, &$removedPhotos) {
             foreach ($queries as $query) {
                 $query->delete();
             }
@@ -76,12 +82,17 @@ class PruneRecords extends Command
                 $removedPhotos[] = $employee->image;
                 $employee->delete();
             }
+            foreach ($formerLearners as $student) {
+                User::where('student_id', $student->id)->delete();
+                $removedPhotos[] = $student->image;
+                $student->delete();
+            }
         });
         foreach (array_filter($removedPhotos) as $photo) {
             $photos->delete($photo);
         }
 
-        $summary = collect($counts)->filter()->map(fn ($n, $label) => "$n $label")->push($leavers->count() . ' former employees')->join(', ');
+        $summary = collect($counts)->filter()->map(fn ($n, $label) => "$n $label")->push($leavers->count() . ' former employees')->push($formerLearners->count() . ' former learners')->join(', ');
         Audit::as('records:prune', fn () => Audit::record('records.pruned', 'Removed records from before ' . $cutoff->format('M j, Y') . ": $summary"));
         $this->info('Removed.');
 

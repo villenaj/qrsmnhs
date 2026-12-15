@@ -51,6 +51,12 @@ class Employee extends Model
         return $this->hasOne(User::class, 'idemp', 'id');
     }
 
+    /** Phone notifications go to the employee's login, if it has any. */
+    public function routeNotificationForWebpush()
+    {
+        return $this->user?->pushSubscriptions ?? collect();
+    }
+
     /** The employee's own schedule, or the office default. */
     public function workSchedule(): Schedule
     {

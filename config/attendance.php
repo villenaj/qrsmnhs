@@ -42,5 +42,8 @@ return [
 
     // Dates (YYYY-MM-DD, comma-separated) that are not working days, such as
     // holidays and class suspensions, so they aren't counted as absences.
+    // Learners: a first gate scan after this time counts as late (tardy on SF2).
+    'learner_start' => env('LEARNER_CLASS_START', '07:30'),
+
     'holidays' => array_filter(array_map('trim', explode(',', env('ATTENDANCE_HOLIDAYS', '')))),
 ];
