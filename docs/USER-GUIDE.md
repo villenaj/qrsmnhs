@@ -1,0 +1,77 @@
+# SMNHS Attendance: user guide
+
+This guide is for the people who use the attendance system at school: employees, the guard at the scanner, timekeepers and administrators. Read the part for your role.
+
+- [Everyone: your login and your DTR](#everyone-your-login-and-your-dtr)
+- [Guards: the scanner at the gate](#guards-the-scanner-at-the-gate)
+- [Timekeepers: keeping the DTRs right](#timekeepers-keeping-the-dtrs-right)
+- [Administrators](#administrators)
+
+## Everyone: your login and your DTR
+
+**Scanning in.** Scan your own QR card at the gate when you arrive and leave. On a normal school day that is four scans: morning in, lunch out, afternoon in, and out at the end of the day. If you work one straight shift (for example, guards), scan once at the start and once at the end. Never lend your card or scan for someone else: the guard checks that your face matches the photo on the scanner, and a DTR is an official record.
+
+**Lost card.** Tell an administrator right away. They print you a new card, and your old card stops working.
+
+**Making your login.** On the sign-in page choose **Create an account** and type your school email. If you are on the employee list, a link arrives by email; open it within an hour and choose a password. No email? Check your spam folder, then ask an administrator to check that your email on the employee list is right.
+
+**Your DTR.** After signing in you see **My DTR**: every day of the month, with your scan times, late minutes, undertime, absences and leave. Use **Previous** and **Next** to change the month, and **Print** for a paper copy.
+
+**Something wrong?** If a scan is missing or a day is marked absent when you were on leave or official business, tell the timekeeper. They correct it and the correction shows on your DTR, marked as corrected.
+
+**Certifying.** When a month is over and your DTR is right, press **Certify my DTR**. This is your statement that the record is true. The timekeeper then verifies it.
+
+**Your data.** The **Privacy** link at the bottom of every page explains what is recorded, who can see it and whom to contact.
+
+## Guards: the scanner at the gate
+
+The scanner is a phone with the SMNHS Attendance Scanner app. An administrator sets it up; it doesn't need anyone's password.
+
+- **Each scan** shows the person's name, photo and what was recorded (for example, "AM in"). **Check that the face matches the photo.** If someone is scanning another person's card, don't let it pass: tell the timekeeper.
+- **Scanned twice by accident?** A second scan within a few minutes is ignored, so it does no harm.
+- **Wrong scan?** Press **Undo** on the result within 2 minutes. After that, tell the timekeeper which person and time, and they'll correct it.
+- **"Old card"** means the card was reported lost and a new one printed. Keep the old card and give it to an administrator.
+- **"Employee inactive"** means the person is no longer on the staff list.
+- **No internet?** Keep scanning. The app saves the scans with their time and sends them when the connection is back. The screen shows how many are waiting. Don't uninstall the app or clear its data while scans are waiting.
+- **Phone lost or stolen?** Tell an administrator at once so they can remove it.
+
+## Timekeepers: keeping the DTRs right
+
+Sign in and open **Daily time records**. Choose the employee and the month.
+
+**Correcting a day.** Press the pencil at the end of the day's row. Type the right times, and **say why** (for example, "forgot to scan out, confirmed by the principal"). The reason is required. The day is marked as corrected, and the old times, new times, your name and the reason are kept in the change history. For a night shift that ends the next morning, tick **Next day** under the time out.
+
+**Leave and official business.** Under the DTR, press **Add** in *Leave and official business*. Choose the type (vacation, sick, official business, travel order and others), the dates, and a half day if it applies. Those days then count as leave, not absent. Remove one with the ✕ if it was entered wrongly. Keep the signed leave forms or travel orders as usual: the system records them, it doesn't replace them.
+
+**Holidays and class suspensions.** Open **Holidays** and add the date (or a range of dates) and the name. Choose *morning only* or *afternoon only* for half-day suspensions. They apply to everyone. Add them as soon as they're announced: until then, the DTR shows those days as absent.
+
+**Verifying a month.** After the month ends, check each DTR. The badges at the top show whether the employee has certified it. Press **Verify month**. A verified month is locked: no more corrections or leave. If something must be changed afterwards, press **Reopen for changes** and give the reason; the reopening is recorded.
+
+**Today's and monthly attendance** pages show who has scanned. The dashboard updates by itself during the day.
+
+## Administrators
+
+Administrators do everything a timekeeper does, plus the following.
+
+**Employees.** Add each employee with their 7-digit ID, details and schedule. Edit with the green button. The **⋯** button has:
+- **Replace card**: prints a new QR card for a lost or damaged one. The old card stops working immediately; no one else's changes.
+- **Deactivate**: for someone who has left. Their records are kept, and they can no longer scan in or sign in. They move to the *Inactive* tab, where you can reactivate them.
+
+Deleting is only possible from the *Inactive* tab for someone added by mistake who has no attendance at all.
+
+**QR cards.** **Print all QR cards** prints a sheet of cards for everyone active.
+
+**Schedules.** Office hours apply to everyone by default. For staff with other hours, add a schedule: either a *split day* (morning and afternoon) or *one shift* (for example, guards from 7:00 PM to 7:00 AM). Choose the workdays. Then pick the schedule on each employee's record. A schedule in use can't be deleted.
+
+**Users.** Everyone who made a login is listed. Set each person's role:
+- **Employee**: sees only their own DTR (the normal role).
+- **Timekeeper**: corrections, leave, holidays and verification.
+- **Admin**: everything.
+
+You can also disable a login here. The system won't let you remove the last administrator or your own admin access.
+
+**Scanner devices.** To set up a phone: **Add a device**, give it a name like "Main gate", and you get a code. In the scanner app, enter the website address and that code. The code works once, for 15 minutes. If a phone is lost, press **Remove**: it stops working immediately. **New code** sets up a device again (for example, after the app was reinstalled). The page also shows the latest scans from all devices.
+
+**Change history.** Every change made on the site: employees added or edited, cards replaced, corrections, leave, holidays, verifications, role changes, devices and undone scans. Search by name, username or employee ID. Entries can't be changed or deleted.
+
+**Backups** run automatically every day if they were set up as described in DEPLOY.md. If you're responsible for the server, check now and then that they're still running.

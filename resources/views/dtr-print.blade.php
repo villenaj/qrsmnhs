@@ -27,9 +27,25 @@
   <h5 class="mb-3"><img src="{{ url('logosmnhs.png') }}" alt="" height="32"> SMNHS Daily Time Record</h5>
   @include('partials.dtr-record', ['record' => $record, 'printable' => true])
   <p class="mt-4">I certify on my honor that the above is a true and correct report of the hours of work performed, record of which was made daily at the time of arrival and departure from office.</p>
+  @php($signoff = $record['signoff'])
   <div class="signatures">
-    <div>{{ $record['employee']->firstname }} {{ $record['employee']->lastname }}</div>
-    <div>Verified by (in charge)</div>
+    <div>
+      {{ $record['employee']->firstname }} {{ $record['employee']->lastname }}
+      @if ($signoff?->certified_at)<br><small>Certified online {{ $signoff->certified_at->format('M j, Y g:i A') }}</small>@endif
+    </div>
+    <div>
+      Verified by (in charge)
+      @if ($signoff?->verified_at)<br><small>Verified online by {{ $signoff->verified_by }}, {{ $signoff->verified_at->format('M j, Y g:i A') }}</small>@endif
+    </div>
   </div>
+  @php($corrected = collect($record['days'])->filter(fn ($d) => $d['edited']))
+  @if ($corrected->isNotEmpty())
+    <p class="mt-4 mb-1"><strong>Corrections</strong></p>
+    <ul class="small">
+      @foreach ($corrected as $day)
+        <li>{{ $day['date']->format('M j') }}: {{ $day['edited']['reason'] }} (by {{ $day['edited']['by'] }}, {{ $day['edited']['at']->format('M j, Y') }})</li>
+      @endforeach
+    </ul>
+  @endif
 </body>
 </html>

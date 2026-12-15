@@ -138,3 +138,7 @@ table.dataTable.dtr-inline.collapsed > tbody > tr.dtr-expanded > td.dtr-control:
   background-image: linear-gradient(var(--bs-table-bg), var(--bs-table-bg));
   box-shadow: inset -1px 0 0 #e3e6f0, inset 0 0 0 9999px var(--bs-table-accent-bg);
 }
+
+.sidebar .sidebar-heading { padding: 0 1rem; text-align: left; letter-spacing: .05rem; }
+@media (min-width: 768px) { .sidebar .sidebar-heading { padding: 0 1rem; } }
+.legend-leave { background: #cff4fc; }

@@ -1,0 +1,49 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\User;
+use App\Support\Audit;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+
+/** Logins: roles, and turning a login off without deleting it. */
+class UserController extends Controller
+{
+	public function index()
+	{
+		return view('users', [
+			'users' => User::with('employee')->orderBy('role')->orderBy('username')->get(),
+			'roles' => User::ROLES,
+		]);
+	}
+
+	public function update(Request $request, $username)
+	{
+		$user = User::findOrFail($username);
+		$data = $request->validate([
+			'role' => ['required', Rule::in(User::ROLES)],
+			'enabled' => ['required', 'boolean'],
+		]);
+		$enabled = (bool) $data['enabled'];
+
+		if ($user->is($request->user()) && ($data['role'] !== User::ADMIN || !$enabled)) {
+			return back()->withErrors(['user' => 'You can\'t remove your own admin access. Ask another administrator.']);
+		}
+		$otherAdmins = User::where('role', User::ADMIN)->whereNull('disabled_at')->where('username', '!=', $user->username)->count();
+		if ($user->isAdmin() && !$user->disabled_at && ($data['role'] !== User::ADMIN || !$enabled) && $otherAdmins === 0) {
+			return back()->withErrors(['user' => 'There must always be at least one administrator.']);
+		}
+
+		$before = ['role' => $user->role, 'login' => $user->disabled_at ? 'off' : 'on'];
+		$user->role = $data['role'];
+		$user->disabled_at = $enabled ? null : ($user->disabled_at ?? now());
+		$user->save();
+
+		if ($changes = Audit::diff($before, ['role' => $user->role, 'login' => $enabled ? 'on' : 'off'])) {
+			Audit::record('user.updated', "Changed {$user->username}'s access", 'user', $user->username, $changes);
+		}
+
+		return back()->with('message', "Saved {$user->username}.");
+	}
+}

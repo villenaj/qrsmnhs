@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
-use App\Models\employee;
+use App\Models\Attendance;
+use App\Models\Employee;
+use App\Models\Schedule;
 use App\Support\AttendanceRecorder;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -12,7 +14,7 @@ class AttendanceRecorderTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function scans(employee $employee, string $date, array $times): array
+    private function scans(Employee $employee, string $date, array $times): array
     {
         $recorder = new AttendanceRecorder;
 
@@ -70,6 +72,40 @@ class AttendanceRecorderTest extends TestCase
         $this->scans($employee, '2030-03-04', ['07:30']);
         $this->scans($employee, '2030-03-05', ['07:30']);
 
-        $this->assertSame(2, \App\Models\attendance::where('idemp', $employee->id)->count());
+        $this->assertSame(2, \App\Models\Attendance::where('idemp', $employee->id)->count());
+    }
+
+    public function test_night_shift_time_out_goes_on_the_day_it_started(): void
+    {
+        $schedule = Schedule::create(['name' => 'Night guard', 'type' => 'straight', 'shift_start' => '19:00', 'shift_end' => '07:00', 'workdays' => '1,2,3,4,5,6,7']);
+        $employee = $this->makeEmployee(['schedule_id' => $schedule->id]);
+        $recorder = new AttendanceRecorder;
+
+        $in = $recorder->record($employee, Carbon::parse('2030-03-04 18:55'));
+        $this->assertSame(['recorded', 'amin'], [$in['status'], $in['slot']]);
+        $this->assertSame('Time in', AttendanceRecorder::slotLabel('amin', $employee));
+
+        $dup = $recorder->record($employee, Carbon::parse('2030-03-04 18:57'));
+        $this->assertSame('duplicate', $dup['status']);
+
+        $out = $recorder->record($employee, Carbon::parse('2030-03-05 07:02'));
+        $this->assertSame(['recorded', 'pmout'], [$out['status'], $out['slot']]);
+        $this->assertSame('2030-03-04', Carbon::parse($out['attendance']->date)->toDateString());
+
+        // The next evening starts a new shift.
+        $next = $recorder->record($employee, Carbon::parse('2030-03-05 19:01'));
+        $this->assertSame(['recorded', 'amin'], [$next['status'], $next['slot']]);
+        $this->assertSame(2, Attendance::where('idemp', $employee->id)->count());
+    }
+
+    public function test_custom_split_schedule_uses_its_own_noon(): void
+    {
+        $schedule = Schedule::create(['name' => 'Early', 'type' => 'split', 'am_in' => '06:00', 'am_out' => '10:00', 'pm_in' => '11:00', 'pm_out' => '15:00', 'workdays' => '1,2,3,4,5']);
+        $employee = $this->makeEmployee(['schedule_id' => $schedule->id]);
+
+        $this->assertSame(
+            ['recorded:amin', 'recorded:amout', 'recorded:pmin', 'recorded:pmout'],
+            $this->scans($employee, '2030-03-04', ['05:55', '10:30', '11:05', '15:02']),
+        );
     }
 }

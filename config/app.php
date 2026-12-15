@@ -65,6 +65,13 @@ return [
     |
     */
 
+    /*
+    | Shown on the privacy notice (/privacy): who to contact about personal data,
+    | and how long attendance records are kept.
+    */
+    'privacy_contact' => env('PRIVACY_CONTACT'),
+    'records_retention' => env('RECORDS_RETENTION') ?: 'as long as the school must keep personnel and attendance records under DepEd and Civil Service rules',
+
     'timezone' => env('APP_TIMEZONE', 'Asia/Manila'),
 
     /*

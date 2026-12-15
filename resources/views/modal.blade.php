@@ -14,7 +14,14 @@
           @foreach ($fields as $field)
             <div class="{{ $field['type'] === 'file' ? 'col-12' : 'col-md-6' }}">
               <label class="form-label" for="add-{{ $field['name'] }}">{{ $field['label'] }}</label>
-              @if ($field['type'] == 'select')
+              @if ($field['type'] == 'schedule')
+                <select class="form-select" id="add-schedule_id" name="schedule_id">
+                  <option value="">Office hours ({{ \App\Models\Schedule::officeDefault()->hoursLabel() }})</option>
+                  @foreach ($schedules as $schedule)
+                    <option value="{{ $schedule->id }}" @selected((string) old('schedule_id') === (string) $schedule->id)>{{ $schedule->name }} ({{ $schedule->hoursLabel() }})</option>
+                  @endforeach
+                </select>
+              @elseif ($field['type'] == 'select')
                 <select class="form-select" id="add-{{ $field['name'] }}" name="{{ $field['name'] }}" @if (!empty($field['required'])) required @endif>
                   @foreach ($field['options'] as $option)
                     <option value="{{ $option }}" @selected(old($field['name']) === $option)>{{ $option }}</option>

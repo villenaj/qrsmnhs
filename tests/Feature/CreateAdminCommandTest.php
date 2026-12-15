@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Models\user;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
@@ -16,7 +16,7 @@ class CreateAdminCommandTest extends TestCase
         $this->artisan('admin:create', ['--email' => 'head@smnhs.test', '--password' => 'long-enough'])->assertSuccessful();
 
         $this->assertDatabaseHas('employees', ['email' => 'head@smnhs.test', 'position' => 'Administrator', 'id' => 1000001]);
-        $user = user::where('email', 'head@smnhs.test')->first();
+        $user = User::where('email', 'head@smnhs.test')->first();
         $this->assertSame('Admin', $user->role);
         $this->assertSame(1000001, (int) $user->idemp);
         $this->assertTrue(Hash::check('long-enough', $user->password));
@@ -28,7 +28,7 @@ class CreateAdminCommandTest extends TestCase
         $this->artisan('admin:create', ['--email' => 'head@smnhs.test', '--password' => 'another-one'])->assertFailed();
         $this->artisan('admin:create', ['--email' => 'head@smnhs.test', '--password' => 'another-one', '--reset' => true])->assertSuccessful();
 
-        $this->assertTrue(Hash::check('another-one', user::where('email', 'head@smnhs.test')->first()->password));
+        $this->assertTrue(Hash::check('another-one', User::where('email', 'head@smnhs.test')->first()->password));
     }
 
     public function test_refuses_short_password(): void

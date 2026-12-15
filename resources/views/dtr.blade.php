@@ -3,8 +3,13 @@
 @section('content')
 <div class="page-header">
   <h1>Daily time records</h1>
-  <p class="subtitle">Each employee's month: scans, late arrivals, undertime and absences.</p>
+  <p class="subtitle">Each employee's month: scans, late arrivals, undertime, absences and leave. Correct mistakes and verify months here.</p>
 </div>
+
+@if (session('message'))
+  <div class="alert alert-success alert-dismissible fade show">{{ session('message') }}<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button></div>
+@endif
+@include('partials.errors')
 
 <div class="card shadow-sm mb-4">
   <div class="card-body">
@@ -14,7 +19,7 @@
         <select class="form-select" id="dtr-employee" name="employee">
           <option value="">Choose an employee…</option>
           @foreach ($emps as $emp)
-            <option value="{{ $emp->id }}" @selected((string) request('employee') === (string) $emp->id)>{{ $emp->lastname }}, {{ $emp->firstname }} · {{ $emp->id }}</option>
+            <option value="{{ $emp->id }}" @selected((string) request('employee') === (string) $emp->id)>{{ $emp->lastname }}, {{ $emp->firstname }} · {{ $emp->id }}{{ $emp->active ? '' : ' (inactive)' }}</option>
           @endforeach
         </select>
       </div>
@@ -76,6 +81,22 @@
       month.value = value;
       load();
     }
+
+    // Fill the correction form with the day that was clicked.
+    document.addEventListener('show.bs.modal', function (e) {
+      if (e.target.id !== 'correctModal' || !e.relatedTarget) return;
+      const d = e.relatedTarget.dataset;
+      const form = e.target.querySelector('form') || e.target;
+      form.querySelector('[name=date]').value = d.date;
+      form.querySelector('[data-field=label]').textContent = d.label;
+      ['amin', 'amout', 'pmin', 'pmout'].forEach(function (k) {
+        const input = form.querySelector('[name=' + k + ']');
+        if (input) input.value = d[k] || '';
+      });
+      const next = form.querySelector('[name=pmout_next_day]');
+      if (next) next.checked = d.pmoutNext === '1';
+      form.querySelector('[name=reason]').value = '';
+    });
 
     employee.addEventListener('change', load);
     month.addEventListener('change', function () { if (month.value) load(); });

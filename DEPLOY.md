@@ -1,6 +1,6 @@
 # Deploying this update to Heroku
 
-This update moves the site from Laravel 9 to Laravel 13 and changes how sign-in, photos and the database work. Go through this list in order. The steps marked **once** only apply to this update.
+This update moves the site from Laravel 9 to Laravel 13 and changes how sign-in, photos and the database work. It also adds roles, schedules, holidays, leave, corrections, sign-off, change history and scanner devices. Go through this list in order. The steps marked **once** only apply to this update.
 
 ## 1. Before deploying
 
@@ -27,7 +27,9 @@ Set these in Heroku → Settings → Config Vars (or `heroku config:set NAME=val
 | `QR_SECRET` | Optional. Without it, cards are signed with `APP_KEY`. Set it before printing cards if you might ever change `APP_KEY`. **Changing it invalidates every printed card** |
 | `CLOUDINARY_URL` | `cloudinary://API_KEY:API_SECRET@CLOUD_NAME`. **Required on Heroku**: without it, photos are saved on the dyno's disk and lost on every restart |
 | `MAIL_MAILER`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS` | An SMTP account. **Required**: registration and password resets send email. For Gmail use an app password, host `smtp.gmail.com`, port `587` |
-| `ATTENDANCE_*` | Office hours, workdays and holidays for the DTR. See the README. The defaults are 08:00–12:00 and 13:00–17:00, Monday to Friday, with no holidays |
+| `ATTENDANCE_*` | Default office hours and workdays for the DTR. See the README. The defaults are 08:00–12:00 and 13:00–17:00, Monday to Friday. Holidays are now added on the Holidays page |
+| `PRIVACY_CONTACT` | **Required**: who staff contact about their personal data, usually the school's data protection officer, e.g. `Juan dela Cruz, Data Protection Officer, dpo@school.edu.ph`. Shown on the privacy notice |
+| `RECORDS_RETENTION` | How long records are kept, completing "Records are kept …". Agree on it with the school; the default text says as long as government record-keeping rules require |
 
 Remove config vars the site no longer uses: `ONESIGNAL_*`, `CLOUDINARY_UPLOAD_PRESET`, `CLOUDINARY_NOTIFICATION_URL`, `CACHE_DRIVER` (now `CACHE_STORE`), `BROADCAST_DRIVER`.
 
@@ -43,9 +45,13 @@ Remove config vars the site no longer uses: `ONESIGNAL_*`, `CLOUDINARY_UPLOAD_PR
   On the existing database, this:
   - renames the misspelled events columns, makes long event descriptions possible, and adds the missing leading 0 to phone numbers that lost it;
   - adds email confirmation and marks every existing account as already confirmed;
-  - adds the tables the scanner app's sign-in needs.
+  - adds the tables the scanner app's sign-in needs;
+  - adds schedules, holidays, leave, DTR sign-off, scanner devices, the scan log and the change history;
+  - changes every login whose role isn't Admin to **Employee**;
+  - **signs out every scanner phone**: phones now sign in as devices with a setup code, not with an admin's password.
 
 - [ ] Clear the caches: `heroku run php artisan optimize:clear`.
+- [ ] Schedule daily backups: add the Heroku Scheduler add-on (`heroku addons:create scheduler:standard`), open it, and add the job `php artisan backup:export --upload` daily. It needs `CLOUDINARY_URL`. Run it once by hand to check: `heroku run php artisan backup:export --upload`.
 
 ## 4. After deploying
 
@@ -54,6 +60,10 @@ Remove config vars the site no longer uses: `ONESIGNAL_*`, `CLOUDINARY_UPLOAD_PR
 - [ ] Check that existing employee photos still show. Photos uploaded before this update are still on Cloudinary, and the site finds them from the cloud name in `CLOUDINARY_URL`.
 - [ ] Test the email: use **Forgot password** on the login page with your own address. If no email arrives, check the `MAIL_*` vars and `heroku logs --tail`.
 - [ ] If there's no administrator who can sign in: `heroku run php artisan admin:create`.
-- [ ] Print the QR cards: **Employees → Print all QR cards**. The cards from before the scanner app have no signature, so the scanner rejects them.
-- [ ] Sign in to the scanner app with the site's https address, and scan a card.
-- [ ] Add this year's holidays to `ATTENDANCE_HOLIDAYS`, or the DTR counts them as absences.
+- [ ] Print the QR cards: **Employees → Print all QR cards**. Cards from before the scanner app have no signature, so the scanner rejects them. Cards printed for the scanner app before this update keep working; there's no need to reprint them.
+- [ ] Set up each gate phone: **Scanner devices → Add a device** gives a one-time code. In the scanner app enter the site's https address and the code, then scan a card.
+- [ ] Give the timekeepers their role on the **Users** page (they first create their login from the sign-in page). Everyone else is an Employee and sees only their own DTR.
+- [ ] Add schedules for staff who don't keep office hours (guards, utility) on the **Schedules** page, and choose them on the Employees page.
+- [ ] Add this year's holidays on the **Holidays** page, or the DTR counts them as absences.
+- [ ] Check the privacy notice (link at the bottom of every page) shows the right contact.
+- [ ] Give staff the [user guide](docs/USER-GUIDE.md).

@@ -3,50 +3,61 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\attendance;
-use App\Models\employee;
-use App\Models\user;
+use App\Models\Attendance;
+use App\Models\Employee;
+use App\Models\ScanLog;
+use App\Models\ScannerDevice;
+use App\Support\Audit;
 use App\Support\AttendanceRecorder;
 use App\Support\EmployeeQr;
 use Carbon\Carbon;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\DB;
 
 /**
  * JSON API for the SMNHS QR scanner app.
  *
- * An administrator signs the scanner device in once; the device then keeps a
- * Sanctum token with the "scanner" ability and posts each QR code it reads.
+ * An admin adds the device on the website and gets a one-time setup code; the
+ * app trades it for a token with the "scanner" ability. Every scan is logged.
  */
 class ScannerController extends Controller
 {
-    public function login(Request $request)
+    /** How long after a scan the guard can undo it. */
+    public const UNDO_MINUTES = 2;
+
+    /** Oldest queued (offline) scan that is still accepted. */
+    public const OFFLINE_MAX_HOURS = 72;
+
+    public function enroll(Request $request)
     {
         $data = $request->validate([
-            'email' => 'required|email',
-            'password' => 'required|string',
+            'code' => 'required|string|max:20',
             'device_name' => 'required|string|max:100',
         ]);
 
-        $user = user::where('email', $data['email'])->first();
+        $device = ScannerDevice::whereNull('revoked_at')
+            ->where('setup_code_hash', ScannerDevice::hashCode($data['code']))
+            ->where('setup_expires_at', '>', now())
+            ->first();
 
-        if (!$user || !Hash::check($data['password'], $user->password)) {
-            return response()->json(['message' => 'The email or password is incorrect.'], 401);
+        if (!$device) {
+            return response()->json(['message' => 'That setup code is wrong or has expired. Ask an administrator for a new one (Scanner devices → New code).'], 422);
         }
 
-        if (!$user->isAdmin()) {
-            return response()->json(['message' => 'Only administrators can sign in a scanner.'], 403);
-        }
+        $device->setup_code_hash = null;
+        $device->setup_expires_at = null;
+        $device->enrolled_at = now();
+        $device->last_seen_at = now();
+        $device->save();
+        $device->tokens()->delete();
+        $token = $device->createToken($data['device_name'], ['scanner'])->plainTextToken;
 
-        if (!$user->hasVerifiedEmail()) {
-            return response()->json(['message' => 'Confirm this account\'s email address on the website first.'], 403);
-        }
-
-        $token = $user->createToken($data['device_name'], ['scanner'])->plainTextToken;
+        Audit::as('device: ' . $device->name, fn () => Audit::record('device.enrolled', "Scanner device \"{$device->name}\" was set up ({$data['device_name']})", 'device', $device->id));
 
         return response()->json([
             'token' => $token,
-            'user' => ['username' => $user->username, 'email' => $user->email],
+            'device' => ['id' => $device->id, 'name' => $device->name],
             'school' => config('app.name'),
         ]);
     }
@@ -54,48 +65,124 @@ class ScannerController extends Controller
     public function logout(Request $request)
     {
         $request->user()->currentAccessToken()->delete();
+
         return response()->json(['message' => 'Signed out.']);
     }
 
     public function me(Request $request)
     {
-        $user = $request->user();
+        $device = $request->user();
+        $device->forceFill(['last_seen_at' => now()])->saveQuietly();
+
         return response()->json([
-            'user' => ['username' => $user->username, 'email' => $user->email],
+            'device' => ['id' => $device->id, 'name' => $device->name],
             'server_time' => Carbon::now()->toIso8601String(),
         ]);
     }
 
     public function scan(Request $request, AttendanceRecorder $recorder)
     {
-        $data = $request->validate(['code' => 'required|string|max:200']);
+        $data = $request->validate([
+            'code' => 'required|string|max:200',
+            'client_id' => 'required|uuid',
+            'scanned_at' => 'nullable|date',
+        ]);
+        $device = $request->user();
+        $device->forceFill(['last_seen_at' => now()])->saveQuietly();
 
-        $employeeId = EmployeeQr::parse($data['code']);
-        if (!$employeeId) {
-            return response()->json([
-                'status' => 'invalid',
-                'message' => 'This is not a valid SMNHS employee QR code.',
+        // The same scan sent again (the app retries after a lost connection).
+        if ($previous = ScanLog::where('client_id', $data['client_id'])->first()) {
+            return $this->replay($previous);
+        }
+
+        $offline = !empty($data['scanned_at']);
+        $now = Carbon::now();
+        $at = $offline ? Carbon::parse($data['scanned_at'])->setTimezone(config('app.timezone')) : $now;
+
+        $log = fn (string $status, ?Employee $employee, array $body, int $code, ?array $result = null) => $this->logAndRespond(
+            $device, $data['client_id'], $status, $employee, $at, $offline, $body, $code, $result,
+        );
+
+        if ($offline && ($at->gt($now->copy()->addMinutes(5)) || $at->lt($now->copy()->subHours(self::OFFLINE_MAX_HOURS)))) {
+            return $log('too_old', null, [
+                'status' => 'too_old',
+                'message' => 'This saved scan is too old (or the phone\'s clock is wrong), so it wasn\'t recorded. Record it on the DTR page instead.',
             ], 422);
         }
 
-        $employee = employee::find($employeeId);
-        if (!$employee) {
-            return response()->json([
-                'status' => 'unknown',
-                'message' => 'No employee found for this QR code.',
-            ], 404);
+        $card = EmployeeQr::parse($data['code']);
+        if (!$card) {
+            return $log('invalid', null, ['status' => 'invalid', 'message' => 'This is not a valid SMNHS employee QR code.'], 422);
         }
 
-        $result = $recorder->record($employee);
+        $employee = Employee::find($card['id']);
+        if (!$employee) {
+            return $log('unknown', null, ['status' => 'unknown', 'message' => 'No employee found for this QR code.'], 404);
+        }
+        if (!$employee->active) {
+            return $log('inactive', $employee, ['status' => 'inactive', 'message' => "{$employee->full_name} is no longer an active employee.", 'employee' => $this->employeeJson($employee)], 422);
+        }
+        if ($card['version'] !== max(1, (int) $employee->card_version)) {
+            return $log('replaced', $employee, ['status' => 'replaced', 'message' => "This card was replaced. Use {$employee->firstname}'s new card, and keep this one.", 'employee' => $this->employeeJson($employee)], 422);
+        }
 
-        return response()->json([
+        $result = $recorder->record($employee, $at);
+        $canUndo = !$offline && $result['status'] === 'recorded';
+
+        return $log($result['status'], $employee, [
             'status' => $result['status'],
             'message' => $result['message'],
             'slot' => $result['slot'],
-            'slot_label' => $result['slot'] ? AttendanceRecorder::SLOTS[$result['slot']] : null,
+            'slot_label' => AttendanceRecorder::slotLabel($result['slot'], $employee),
             'time' => $result['time']->toIso8601String(),
             'employee' => $this->employeeJson($employee),
-        ]);
+            'can_undo' => $canUndo,
+            'offline' => $offline,
+        ], 200, $result);
+    }
+
+    /**
+     * Takes back an accidental scan, within a couple of minutes, from the device that made it.
+     */
+    public function undo(Request $request, $scanId)
+    {
+        $device = $request->user();
+        $log = ScanLog::where('scanner_device_id', $device->id)->find($scanId);
+        if (!$log) {
+            return response()->json(['message' => 'Scan not found.'], 404);
+        }
+
+        $refuse = fn (string $message) => response()->json(['message' => $message], 422);
+
+        if ($log->status !== 'recorded' || $log->offline || !$log->slot || !$log->attendance_id) {
+            return $refuse('Only a scan just recorded on this device can be undone.');
+        }
+        if ($log->undone_at) {
+            return $refuse('This scan was already undone.');
+        }
+        if ($log->created_at->lt(now()->subMinutes(self::UNDO_MINUTES))) {
+            return $refuse('It\'s too late to undo this scan. Ask a timekeeper to correct it on the DTR page.');
+        }
+
+        return DB::transaction(function () use ($log, $device, $refuse) {
+            $row = Attendance::lockForUpdate()->find($log->attendance_id);
+            [$lastSlot] = $row ? AttendanceRecorder::lastScan($row) : [null];
+            if (!$row || $lastSlot !== $log->slot || Carbon::parse($row->{$log->slot})->ne($log->scanned_at)) {
+                return $refuse('Another scan came after this one, so it can\'t be undone here. Ask a timekeeper to correct it.');
+            }
+
+            $row->{$log->slot} = null;
+            $row->save();
+            $log->undone_at = now();
+            $log->save();
+
+            $employee = Employee::find($log->idemp);
+            $label = AttendanceRecorder::slotLabel($log->slot, $employee);
+            Audit::as('device: ' . $device->name, fn () => Audit::record('scan.undone',
+                "Undid {$employee->full_name}'s {$label} scan at " . $log->scanned_at->format('g:i A') . ' on the scanner', 'employee', $employee->id));
+
+            return response()->json(['message' => "$label removed.", 'slot' => $log->slot]);
+        });
     }
 
     /**
@@ -103,8 +190,8 @@ class ScannerController extends Controller
      */
     public function today()
     {
-        $rows = attendance::whereDate('date', Carbon::today()->toDateString())->get();
-        $employees = employee::whereIn('id', $rows->pluck('idemp'))->get()->keyBy('id');
+        $rows = Attendance::whereDate('date', Carbon::today()->toDateString())->get();
+        $employees = Employee::whereIn('id', $rows->pluck('idemp'))->get()->keyBy('id');
 
         $entries = [];
         foreach ($rows as $row) {
@@ -112,7 +199,7 @@ class ScannerController extends Controller
                 if ($row->$slot && isset($employees[$row->idemp])) {
                     $entries[] = [
                         'slot' => $slot,
-                        'slot_label' => $label,
+                        'slot_label' => AttendanceRecorder::slotLabel($slot, $employees[$row->idemp]),
                         'time' => Carbon::parse($row->$slot)->toIso8601String(),
                         'employee' => $this->employeeJson($employees[$row->idemp]),
                     ];
@@ -125,7 +212,50 @@ class ScannerController extends Controller
         return response()->json(['date' => Carbon::today()->toDateString(), 'entries' => $entries]);
     }
 
-    private function employeeJson(employee $employee): array
+    private function logAndRespond(ScannerDevice $device, string $clientId, string $status, ?Employee $employee, Carbon $at, bool $offline, array $body, int $code, ?array $result)
+    {
+        $recordedSlot = $status === 'recorded' ? $result['slot'] : null;
+
+        try {
+            $log = ScanLog::create([
+                'scanner_device_id' => $device->id,
+                'idemp' => $employee?->id,
+                'client_id' => $clientId,
+                'status' => $status,
+                'slot' => $recordedSlot,
+                'attendance_id' => $result['attendance']?->idattend ?? null,
+                'scanned_at' => $at,
+                'offline' => $offline,
+            ]);
+        } catch (QueryException $e) {
+            // The same scan arrived twice at once: answer with the first one.
+            if ($previous = ScanLog::where('client_id', $clientId)->first()) {
+                return $this->replay($previous);
+            }
+            throw $e;
+        }
+
+        $body['scan_id'] = $status === 'recorded' ? $log->id : null;
+        $body += ['can_undo' => false, 'offline' => $offline];
+        $log->response = ['body' => $body, 'code' => $code];
+        $log->save();
+
+        return response()->json($body, $code);
+    }
+
+    private function replay(ScanLog $log)
+    {
+        $saved = $log->response ?? ['body' => ['status' => $log->status, 'message' => 'Already received.'], 'code' => 200];
+        $body = $saved['body'];
+        $body['replayed'] = true;
+        if (!empty($body['can_undo'])) {
+            $body['can_undo'] = !$log->undone_at && $log->created_at->gte(now()->subMinutes(self::UNDO_MINUTES));
+        }
+
+        return response()->json($body, $saved['code']);
+    }
+
+    private function employeeJson(Employee $employee): array
     {
         return [
             'id' => $employee->id,

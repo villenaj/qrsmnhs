@@ -14,10 +14,13 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
-            'admin' => \App\Http\Middleware\userAuth::class,
-            'guestonly' => \App\Http\Middleware\guestOnly::class,
+            'active' => \App\Http\Middleware\EnsureCanSignIn::class,
             'abilities' => \Laravel\Sanctum\Http\Middleware\CheckAbilities::class,
         ]);
+
+        // Signed-out visitors go to the login page; signed-in ones skip it.
+        $middleware->redirectGuestsTo('/login');
+        $middleware->redirectUsersTo(fn (Request $request) => $request->user()?->homeUrl() ?? '/');
 
         // Behind a load balancer (e.g. Heroku) set TRUSTED_PROXIES=* so HTTPS and
         // client IPs are detected correctly. Leave unset on a directly exposed server.

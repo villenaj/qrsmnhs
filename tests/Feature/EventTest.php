@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Models\event;
+use App\Models\Event;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -12,7 +12,7 @@ class EventTest extends TestCase
 
     private function makeEvent(int $creatorId, array $attributes = []): event
     {
-        $event = new event;
+        $event = new Event;
         $event->forceFill(array_merge([
             'title' => 'Faculty meeting',
             'description' => 'Monthly meeting',
@@ -79,7 +79,7 @@ class EventTest extends TestCase
 
         $this->actingAsAdmin($admin)->delete("/deleteevent/{$event->id}")->assertRedirect('/event/eventmodify');
 
-        $this->assertNull(event::find($event->id));
+        $this->assertNull(Event::find($event->id));
     }
 
     public function test_events_page_lists_upcoming_events_and_calendar(): void
@@ -133,6 +133,6 @@ class EventTest extends TestCase
             'location' => 'Library',
         ])->assertSessionHasErrorsIn('addEvent', ['endtime']);
 
-        $this->assertSame(0, event::count());
+        $this->assertSame(0, Event::count());
     }
 }

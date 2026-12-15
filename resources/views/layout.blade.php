@@ -16,20 +16,34 @@
 <body id="page-top">
 @auth
   @php
-    $nav = [
-      ['Dashboard', 'fa-tachometer-alt', '/', request()->is('/')],
-      ["Today's attendance", 'fa-clipboard-check', '/attendance/morning', request()->is('attendance/morning')],
-      ['Monthly attendance', 'fa-calendar-alt', '/attendance/afternoon', request()->is('attendance/afternoon')],
-      ['Daily time records', 'fa-file-alt', '/dtr', request()->is('dtr*')],
-      ['Employees', 'fa-users', '/employee', request()->is('employee*')],
-      ['Events', 'fa-calendar-check', '/event', request()->is('event*')],
-      ['Change password', 'fa-key', route('password.change'), request()->is('account/password')],
-    ];
+    $user = auth()->user();
+    $nav = [];
+    if ($user->isStaff()) {
+      $nav[] = ['Dashboard', 'fa-tachometer-alt', '/', request()->is('/')];
+      $nav[] = ["Today's attendance", 'fa-clipboard-check', '/attendance/morning', request()->is('attendance/morning')];
+      $nav[] = ['Monthly attendance', 'fa-calendar-alt', '/attendance/afternoon', request()->is('attendance/afternoon')];
+      $nav[] = ['Daily time records', 'fa-file-alt', '/dtr', request()->is('dtr*')];
+      $nav[] = ['Employees', 'fa-users', '/employee', request()->is('employee*')];
+      $nav[] = ['Holidays', 'fa-umbrella-beach', route('holidays'), request()->is('holidays*')];
+      $nav[] = ['Events', 'fa-calendar-check', '/event', request()->is('event*')];
+    }
+    if ($user->isAdmin()) {
+      $nav[] = ['heading', 'Administration'];
+      $nav[] = ['Schedules', 'fa-clock', route('schedules'), request()->is('schedules*')];
+      $nav[] = ['Users', 'fa-user-shield', route('users'), request()->is('users*')];
+      $nav[] = ['Scanner devices', 'fa-mobile-alt', route('devices'), request()->is('devices*')];
+      $nav[] = ['Change history', 'fa-history', route('audit'), request()->is('history*')];
+    }
+    if ($user->employee) {
+      $nav[] = ['heading', 'Me'];
+      $nav[] = ['My DTR', 'fa-user-clock', route('my.dtr'), request()->is('my/*')];
+    }
+    $nav[] = ['Change password', 'fa-key', route('password.change'), request()->is('account/password')];
   @endphp
   <div id="wrapper">
     <nav id="sidebar" class="navbar navbar-dark align-items-start sidebar sidebar-dark bg-gradient-primary p-0" aria-label="Main menu">
       <div class="container-fluid d-flex flex-column p-0 position-relative">
-        <a class="navbar-brand d-flex justify-content-center align-items-center sidebar-brand m-0" href="/">
+        <a class="navbar-brand d-flex justify-content-center align-items-center sidebar-brand m-0" href="{{ auth()->user()->homeUrl() }}">
           <span class="sidebar-brand-icon"><img src="{{ asset('logosmnhs.png') }}" alt="" height="44"></span>
           <span class="sidebar-brand-text mx-3">SMNHS</span>
         </a>
@@ -38,7 +52,12 @@
         </button>
         <hr class="sidebar-divider my-0">
         <ul class="navbar-nav text-light w-100">
-          @foreach ($nav as [$label, $icon, $href, $active])
+          @foreach ($nav as $item)
+            @if ($item[0] === 'heading')
+              <li class="sidebar-heading mt-3 mb-1 small">{{ $item[1] }}</li>
+              @continue
+            @endif
+            @php([$label, $icon, $href, $active] = $item)
             <li class="nav-item">
               <a class="nav-link {{ $active ? 'active' : '' }}" href="{{ $href }}" @if ($active) aria-current="page" @endif>
                 <i class="fas {{ $icon }}"></i><span>{{ $label }}</span>
@@ -65,7 +84,7 @@
           <span class="d-sm-none">SMNHS Attendance</span>
         </span>
         <span class="ms-auto small text-muted text-truncate d-none d-sm-inline" style="max-width: 40%;">
-          <i class="fas fa-user-circle me-1"></i>{{ auth()->user()->username }}
+          <i class="fas fa-user-circle me-1"></i>{{ auth()->user()->username }} · {{ auth()->user()->role }}
         </span>
       </header>
 
@@ -74,7 +93,7 @@
       </main>
 
       <footer class="app-footer text-center bg-white">
-        © {{ now()->year }} Sta. Margarita National High School
+        © {{ now()->year }} Sta. Margarita National High School · <a href="{{ route('privacy') }}">Privacy</a>
       </footer>
     </div>
   </div>

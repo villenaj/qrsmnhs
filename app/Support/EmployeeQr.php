@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\Employee;
 use BaconQrCode\Common\ErrorCorrectionLevel;
 use BaconQrCode\Renderer\Image\SvgImageBackEnd;
 use BaconQrCode\Renderer\ImageRenderer;
@@ -9,55 +10,66 @@ use BaconQrCode\Renderer\RendererStyle\RendererStyle;
 use BaconQrCode\Writer;
 
 /**
- * The text inside an employee's QR code: "SMNHS1:<employee id>:<signature>".
+ * The text inside an employee's QR code: "SMNHS2:<employee id>:<card number>:<signature>".
  *
  * The signature stops someone from making a working QR code just by knowing an
- * employee ID number. It is tied to QR_SECRET (or APP_KEY), so changing that
- * secret means reprinting every QR card.
+ * employee ID. The card number goes up when a lost card is replaced, so the old
+ * card stops working without reprinting anyone else's.
+ *
+ * Cards printed before card numbers existed ("SMNHS1:<id>:<signature>") count
+ * as card 1, so they keep working until that employee's card is replaced.
+ *
+ * Signatures depend on QR_SECRET (or APP_KEY): changing it invalidates every card.
  */
 class EmployeeQr
 {
-    private const PREFIX = 'SMNHS1';
-
-    public static function payload($employeeId): string
+    public static function payload(Employee $employee): string
     {
-        $base = self::PREFIX . ':' . $employeeId;
+        $base = 'SMNHS2:' . $employee->id . ':' . max(1, (int) $employee->card_version);
+
         return $base . ':' . self::sign($base);
     }
 
-    /**
-     * The employee's QR code as an inline SVG image.
-     */
-    public static function svg($employeeId, int $size = 220): string
+    /** The employee's QR code as an inline SVG image. */
+    public static function svg(Employee $employee, int $size = 220): string
     {
         $writer = new Writer(new ImageRenderer(new RendererStyle($size, 1), new SvgImageBackEnd()));
-        $svg = $writer->writeString(self::payload($employeeId), 'UTF-8', ErrorCorrectionLevel::M());
+        $svg = $writer->writeString(self::payload($employee), 'UTF-8', ErrorCorrectionLevel::M());
 
         // Drop the XML declaration so the SVG can be placed inside HTML.
         return preg_replace('/^<\?xml[^>]*>\s*/', '', $svg);
     }
 
     /**
-     * Returns the employee ID for a valid code, or null.
+     * Reads a scanned code.
+     *
+     * @return array{id: string, version: int}|null null if the code is not a genuine SMNHS card
      */
-    public static function parse(string $code): ?string
+    public static function parse(string $code): ?array
     {
         $parts = explode(':', trim($code));
-        if (count($parts) !== 3 || $parts[0] !== self::PREFIX || !ctype_digit($parts[1])) {
+
+        if (count($parts) === 3 && $parts[0] === 'SMNHS1' && ctype_digit($parts[1])) {
+            $base = $parts[0] . ':' . $parts[1];
+            $version = 1;
+        } elseif (count($parts) === 4 && $parts[0] === 'SMNHS2' && ctype_digit($parts[1]) && ctype_digit($parts[2])) {
+            $base = $parts[0] . ':' . $parts[1] . ':' . $parts[2];
+            $version = (int) $parts[2];
+        } else {
             return null;
         }
 
-        $base = $parts[0] . ':' . $parts[1];
-        if (!hash_equals(self::sign($base), $parts[2])) {
+        if (!hash_equals(self::sign($base), (string) end($parts))) {
             return null;
         }
 
-        return $parts[1];
+        return ['id' => $parts[1], 'version' => $version];
     }
 
     private static function sign(string $base): string
     {
         $secret = config('services.qr.secret') ?: config('app.key');
+
         return substr(hash_hmac('sha256', $base, $secret), 0, 16);
     }
 }

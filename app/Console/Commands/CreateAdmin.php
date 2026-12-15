@@ -2,8 +2,8 @@
 
 namespace App\Console\Commands;
 
-use App\Models\employee;
-use App\Models\user;
+use App\Models\Employee;
+use App\Models\User;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -21,9 +21,9 @@ class CreateAdmin extends Command
     protected $signature = 'admin:create
         {--email= : Login email}
         {--password= : Password, at least 8 characters (asked for if left out)}
-        {--first=System : First name for a new employee record}
-        {--last=Administrator : Last name for a new employee record}
-        {--id= : 7-digit employee ID for a new employee record (next free ID if left out)}
+        {--first=System : First name for a new Employee record}
+        {--last=Administrator : Last name for a new Employee record}
+        {--id= : 7-digit employee ID for a new Employee record (next free ID if left out)}
         {--username= : Login username (taken from the email if left out)}
         {--promote : Make an existing non-administrator employee an Administrator}
         {--reset : Set a new password if this email already has a login}';
@@ -46,8 +46,8 @@ class CreateAdmin extends Command
             return self::FAILURE;
         }
 
-        $employee = employee::where('email', $email)->first();
-        $user = user::where('email', $email)->first();
+        $employee = Employee::where('email', $email)->first();
+        $user = User::where('email', $email)->first();
 
         if ($employee && $employee->position !== 'Administrator' && !$this->option('promote')) {
             $this->error("{$employee->firstname} {$employee->lastname} ({$email}) is a {$employee->position}, not an Administrator.");
@@ -62,14 +62,14 @@ class CreateAdmin extends Command
         }
 
         $username = $user->username ?? ($this->option('username') ?: $this->freeUsername($email));
-        if (!$user && user::where('username', $username)->exists()) {
+        if (!$user && User::where('username', $username)->exists()) {
             $this->error("Username \"{$username}\" is already taken. Choose another with --username.");
             return self::FAILURE;
         }
 
         DB::transaction(function () use (&$employee, &$user, $email, $password, $username) {
             if (!$employee) {
-                $employee = new employee;
+                $employee = new Employee;
                 $employee->id = $this->option('id') ?: $this->nextEmployeeId();
                 $employee->firstname = $this->option('first');
                 $employee->middlename = null;
@@ -85,20 +85,20 @@ class CreateAdmin extends Command
             $employee->save();
 
             if (!$user) {
-                $user = new user;
+                $user = new User;
                 $user->username = $username;
                 $user->idemp = $employee->id;
                 $user->email = $email;
             }
             $user->password = Hash::make($password);
-            $user->role = 'Admin';
+            $user->role = \App\Models\User::ADMIN;
             $user->email_verified_at ??= now();
             $user->save();
         });
 
         $this->info("Administrator ready: {$email} (username \"{$user->username}\", employee ID {$employee->id}).");
         if ($employee->wasRecentlyCreated) {
-            $this->line('A new employee record was created with placeholder age, birthday and phone. Update it on the Employees page.');
+            $this->line('A new Employee record was created with placeholder age, birthday and phone. Update it on the Employees page.');
         }
 
         return self::SUCCESS;
@@ -106,14 +106,14 @@ class CreateAdmin extends Command
 
     private function nextEmployeeId(): int
     {
-        return max((int) employee::max('id') + 1, 1000001);
+        return max((int) Employee::max('id') + 1, 1000001);
     }
 
     private function freeUsername(string $email): string
     {
         $base = preg_replace('/[^A-Za-z0-9._-]/', '', strstr($email, '@', true)) ?: 'admin';
         $name = $base;
-        for ($i = 2; user::where('username', $name)->exists(); $i++) {
+        for ($i = 2; User::where('username', $name)->exists(); $i++) {
             $name = $base . $i;
         }
         return $name;

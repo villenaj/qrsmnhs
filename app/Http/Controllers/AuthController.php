@@ -2,72 +2,56 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\employee;
-use App\Models\user;
-use Carbon\Carbon;
+use App\Models\Employee;
+use App\Models\User;
+use App\Notifications\SetUpAccount;
+use App\Support\Audit;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Validation\Rules\Password as PasswordRule;
 
-class userController extends Controller
+/**
+ * Signing in and out, registering, confirming email and passwords.
+ *
+ * None of the answers given before a correct password reveal whether an email
+ * belongs to an employee or has an account.
+ */
+class AuthController extends Controller
 {
-	// ----- Sign in (two steps: email, then password) -----
+	private const WRONG_LOGIN = 'That email and password don\'t match an account.';
+
+	// ----- Sign in -----
 
 	public function login()
 	{
 		return view('login');
 	}
 
-	public function checkEmail(Request $request)
-	{
-		$email = $request->validate(['email' => 'required|email'])['email'];
-
-		if (!employee::where('email', $email)->exists()) {
-			return redirect('login')->withInput()->withErrors(['email' => 'Email does not exist. Please contact administrators.']);
-		}
-
-		$user = user::where('email', $email)->first();
-		if (!$user) {
-			return redirect('signup')->with('signup_email', $email)->with('message', 'You need to register your email first.');
-		}
-		if (!$user->isAdmin()) {
-			return redirect('login')->withInput()->withErrors(['email' => 'You are not an administrator. You do not have privilege to access the panel.']);
-		}
-
-		return redirect('login')->with('login_email', $email);
-	}
-
-	public function userAuth(Request $request)
+	public function authenticate(Request $request)
 	{
 		$data = $request->validate(['email' => 'required|email', 'password' => 'required|string']);
-		$user = user::where('email', $data['email'])->first();
+		$user = User::where('email', $data['email'])->first();
 
-		$backToPassword = fn (string $message) => redirect('login')
-			->with('login_email', $data['email'])
-			->withErrors(['password' => $message]);
-
-		if (!$user || !employee::where('email', $data['email'])->exists()) {
-			return redirect('login')->withErrors(['email' => 'The email you entered has no account.']);
-		}
-		if (!$user->isAdmin()) {
-			return redirect('login')->withErrors(['email' => 'You are not an administrator. You do not have privilege to access the panel.']);
-		}
-		if (!Hash::check($data['password'], $user->password)) {
-			return $backToPassword('The password is incorrect.');
+		if (!$user || !Hash::check($data['password'], $user->password)) {
+			return back()->withInput($request->only('email'))->withErrors(['email' => self::WRONG_LOGIN]);
 		}
 		if (!$user->hasVerifiedEmail()) {
-			return $backToPassword('Confirm your email address first: open the link we sent to ' . $user->email . '.')
+			return back()->withInput($request->only('email'))
+				->withErrors(['email' => 'Confirm your email address first: open the link we sent to ' . $user->email . '.'])
 				->with('can_resend', true);
+		}
+		if (!$user->canSignIn()) {
+			return back()->withInput($request->only('email'))
+				->withErrors(['email' => 'This account is turned off. Ask an administrator if you need access.']);
 		}
 
 		Auth::login($user);
 		$request->session()->regenerate();
 
-		return redirect()->intended(route('welcome'));
+		return redirect()->intended($user->homeUrl());
 	}
 
 	public function logout(Request $request)
@@ -79,46 +63,76 @@ class userController extends Controller
 		return redirect('/login');
 	}
 
-	// ----- Registration and email confirmation -----
+	// ----- Registration: an emailed link proves the address before an account exists -----
 
 	public function signup()
 	{
 		return view('register');
 	}
 
-	public function saveRegistration(Request $request)
+	public function sendSignupLink(Request $request)
 	{
-		$data = $request->validate([
-			'username' => ['required', 'string', 'max:50', 'alpha_dash', 'unique:users,username'],
-			'email' => ['required', 'email', 'unique:users,email'],
-			'password' => ['required', 'confirmed', PasswordRule::min(8)],
-		], [
-			'email.unique' => 'This email is already registered.',
-			'username.unique' => 'This username is already taken.',
-		]);
+		$email = $request->validate(['email' => 'required|email'])['email'];
+		$employee = Employee::active()->where('email', $email)->first();
 
-		$employee = employee::where('email', $data['email'])->first();
-		if (!$employee) {
-			return back()->withInput()->withErrors(['email' => 'Email does not exist. Please contact administrators.']);
+		if ($employee) {
+			if (User::where('email', $email)->exists()) {
+				// Already registered: a password reset link is the useful thing to send.
+				Password::sendResetLink(['email' => $email]);
+			} else {
+				$employee->notify(new SetUpAccount($employee));
+			}
 		}
 
-		$newUser = new user;
-		$newUser->username = $data['username'];
-		$newUser->idemp = $employee->id;
-		$newUser->email = $data['email'];
-		$newUser->password = Hash::make($data['password']);
-		$newUser->role = $employee->position === 'Administrator' ? 'Admin' : 'User';
-		$newUser->save();
-
-		$newUser->sendEmailVerificationNotification();
-
-		return redirect('/login')->with('status', "Almost done: open the link we sent to {$newUser->email} to confirm your account, then sign in.");
+		// Same answer either way.
+		return back()->with('status', 'If that email is on an employee record, we\'ve sent it a link to set up the account. Check your inbox (and spam folder).');
 	}
 
-	/** The link in the confirmation email. */
+	public function completeSignupForm(Employee $employee)
+	{
+		if (!$employee->active || User::where('email', $employee->email)->exists()) {
+			return redirect('/login')->with('status', 'This account is already set up. Sign in, or use "Forgot password?".');
+		}
+
+		return view('auth.complete-signup', ['employee' => $employee]);
+	}
+
+	public function completeSignup(Request $request, Employee $employee)
+	{
+		if (!$employee->active || User::where('email', $employee->email)->exists()) {
+			return redirect('/login')->with('status', 'This account is already set up. Sign in, or use "Forgot password?".');
+		}
+
+		$data = $request->validate([
+			'username' => ['required', 'string', 'max:50', 'alpha_dash', 'unique:users,username'],
+			'password' => ['required', 'confirmed', PasswordRule::min(8)],
+		], ['username.unique' => 'This username is already taken.']);
+
+		$user = new User;
+		$user->username = $data['username'];
+		$user->idemp = $employee->id;
+		$user->email = $employee->email;
+		$user->password = Hash::make($data['password']);
+		// Employees whose record says Administrator are administrators; everyone else
+		// starts as an employee. Admins can change roles on the Users page.
+		$user->role = $employee->position === 'Administrator' ? User::ADMIN : User::EMPLOYEE;
+		// Opening the emailed link proved the address.
+		$user->email_verified_at = now();
+		$user->save();
+
+		Audit::as($user->username, fn () => Audit::record('user.registered', "{$user->username} registered as {$user->role}", 'user', $user->username));
+
+		Auth::login($user);
+		$request->session()->regenerate();
+
+		return redirect($user->homeUrl())->with('status', 'Welcome! Your account is ready.');
+	}
+
+	// ----- Email confirmation for accounts made before registration links -----
+
 	public function verifyEmail(Request $request, string $id, string $hash)
 	{
-		$user = user::find($id);
+		$user = User::find($id);
 
 		if (!$user || !hash_equals(sha1($user->getEmailForVerification()), $hash)) {
 			abort(403, 'This confirmation link is not valid.');
@@ -132,7 +146,7 @@ class userController extends Controller
 	public function resendVerification(Request $request)
 	{
 		$email = $request->validate(['email' => 'required|email'])['email'];
-		$user = user::where('email', $email)->first();
+		$user = User::where('email', $email)->first();
 
 		if ($user && !$user->hasVerifiedEmail()) {
 			$user->sendEmailVerificationNotification();
@@ -177,7 +191,7 @@ class userController extends Controller
 
 		$status = Password::reset(
 			$request->only('email', 'password', 'password_confirmation', 'token'),
-			function (user $user, string $password) {
+			function (User $user, string $password) {
 				$user->password = Hash::make($password);
 				// Following a link sent to the address also proves the address is theirs.
 				if (!$user->hasVerifiedEmail()) {
@@ -214,26 +228,5 @@ class userController extends Controller
 		$user->save();
 
 		return redirect()->route('password.change')->with('status', 'Your password has been changed.');
-	}
-
-	// ----- Dashboard -----
-
-	public function welcome()
-	{
-		$today = Carbon::today();
-
-		$countday = DB::table('attendances')->whereDate('date', $today)->count();
-		$countmonth = DB::table('attendances')
-			->whereYear('date', $today->year)
-			->whereMonth('date', $today->month)
-			->count();
-		$countevent = DB::table('events')->where('start', '>', Carbon::now())->count();
-		$countemp = DB::table('employees')->count();
-
-		return view('welcome')
-			->with('countday', $countday)
-			->with('countmonth', $countmonth)
-			->with('countevent', $countevent)
-			->with('countemp', $countemp);
 	}
 }

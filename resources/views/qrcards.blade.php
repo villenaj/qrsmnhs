@@ -30,7 +30,7 @@
         <header><img src="{{ url('logosmnhs.png') }}" alt=""> SMNHS Attendance</header>
         {!! $card['svg'] !!}
         <div class="name">{{ $card['employee']->firstname }} {{ $card['employee']->lastname }}</div>
-        <div class="meta">{{ $card['employee']->position }} &middot; ID {{ $card['employee']->id }}</div>
+        <div class="meta">{{ $card['employee']->position }} &middot; ID {{ $card['employee']->id }}@if ((int) $card['employee']->card_version > 1) &middot; card {{ $card['employee']->card_version }}@endif</div>
       </div>
     @empty
       <p>No employees found.</p>

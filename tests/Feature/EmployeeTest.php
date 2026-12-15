@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
-use App\Models\employee;
+use App\Models\Attendance;
+use App\Models\AuditLog;
+use App\Models\Employee;
 use App\Support\PhotoStore;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -39,20 +41,67 @@ class EmployeeTest extends TestCase
     {
         $employee = $this->makeEmployee();
 
-        $this->actingAsAdmin()
+        $this->actingAsAdmin()->from('/employee')
             ->patch("/update/{$employee->id}", $this->employeeData(['id' => $employee->id, 'lastname' => 'Reyes']))
             ->assertRedirect('/employee');
 
         $this->assertSame('Reyes', $employee->fresh()->lastname);
     }
 
-    public function test_admin_can_delete_an_employee(): void
+    public function test_admin_can_delete_an_employee_added_by_mistake(): void
     {
         $employee = $this->makeEmployee();
 
-        $this->actingAsAdmin()->delete("/delete/{$employee->id}")->assertRedirect('/employee');
+        $this->actingAsAdmin()->from('/employee')->delete("/delete/{$employee->id}")->assertRedirect('/employee');
 
-        $this->assertNull(employee::find($employee->id));
+        $this->assertNull(Employee::find($employee->id));
+        $this->assertTrue(AuditLog::where('action', 'employee.deleted')->exists());
+    }
+
+    public function test_employees_with_records_are_deactivated_not_deleted(): void
+    {
+        $employee = $this->makeEmployee();
+        Attendance::create(['idemp' => $employee->id, 'date' => '2030-01-07', 'amin' => '2030-01-07 07:30:00']);
+        $this->actingAsAdmin();
+
+        $this->from('/employee')->delete("/delete/{$employee->id}")->assertRedirect('/employee')->assertSessionHasErrors('employee');
+        $this->assertNotNull(Employee::find($employee->id));
+
+        $this->post("/employee/{$employee->id}/deactivate")->assertRedirect('/employee');
+        $employee->refresh();
+        $this->assertFalse((bool) $employee->active);
+        $this->assertNotNull($employee->deactivated_at);
+        $listed = fn ($response) => $response->viewData('employees')->pluck('id')->contains($employee->id);
+        $this->assertFalse($listed($this->get('/employee')));
+        $this->assertTrue($listed($this->get('/employee?show=inactive')));
+        $this->assertSame(1, Attendance::where('idemp', $employee->id)->count());
+
+        $this->post("/employee/{$employee->id}/reactivate")->assertRedirect('/employee?show=inactive');
+        $this->assertTrue((bool) $employee->fresh()->active);
+        $this->assertSame(2, AuditLog::whereIn('action', ['employee.deactivated', 'employee.reactivated'])->count());
+    }
+
+    public function test_updates_are_recorded_in_the_history(): void
+    {
+        $employee = $this->makeEmployee(['lastname' => 'Cruz']);
+
+        $this->actingAsAdmin()->from('/employee')
+            ->patch("/update/{$employee->id}", $this->employeeData(['id' => $employee->id, 'lastname' => 'Reyes']));
+
+        $log = AuditLog::where('action', 'employee.updated')->firstOrFail();
+        $this->assertSame(['from' => 'Cruz', 'to' => 'Reyes'], $log->changes['lastname']);
+    }
+
+    public function test_timekeepers_can_view_but_not_change_employees(): void
+    {
+        $employee = $this->makeEmployee();
+        $this->actingAs($this->makeTimekeeper());
+
+        $this->get('/employee')->assertOk()->assertSee($employee->lastname);
+        $this->post('/acceptMember', $this->employeeData())->assertForbidden();
+        $this->patch("/update/{$employee->id}", $this->employeeData(['id' => $employee->id]))->assertForbidden();
+        $this->post("/employee/{$employee->id}/deactivate")->assertForbidden();
+        $this->post("/employee/{$employee->id}/replace-card")->assertForbidden();
     }
 
     public function test_updating_or_deleting_a_missing_employee_is_not_found(): void
@@ -86,7 +135,7 @@ class EmployeeTest extends TestCase
         ]))->assertRedirect('/employee')
             ->assertSessionHasErrorsIn('addEmployee', ['id', 'email', 'phone', 'position', 'age']);
 
-        $this->assertSame(2, employee::count()); // the existing one and the signed-in admin
+        $this->assertSame(2, Employee::count()); // the existing one and the signed-in admin
     }
 
     public function test_editing_keeps_own_id_and_email_valid(): void
@@ -114,7 +163,7 @@ class EmployeeTest extends TestCase
         $this->actingAsAdmin();
 
         $this->post('/acceptMember', $this->employeeData(['image' => UploadedFile::fake()->image('a.png')]))->assertSessionHasNoErrors();
-        $employee = employee::find(2000001);
+        $employee = Employee::find(2000001);
         $this->assertSame($photos->stored[0], $employee->image);
         $this->assertSame($photos->stored[0], $employee->photo_url);
 

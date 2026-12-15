@@ -2,36 +2,50 @@
 
 namespace App\Support;
 
-use App\Models\attendance;
-use App\Models\employee;
+use App\Models\Attendance;
+use App\Models\DtrSignoff;
+use App\Models\Employee;
+use App\Models\Holiday;
+use App\Models\Leave;
+use App\Models\Schedule;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
 
 /**
- * Builds one employee's daily time record (DTR) for a month: the four scan
- * times per day, minutes late and undertime, and absences.
+ * Builds one employee's daily time record (DTR) for a month: the scan times per
+ * day, minutes late and undertime, absences, leave and holidays.
  *
- * Office hours, working days and holidays come from config/attendance.php.
+ * Hours and working days come from the employee's schedule (or the office hours
+ * in config/attendance.php). Holidays come from the Holidays page and from
+ * ATTENDANCE_HOLIDAYS; leave and official business from the DTR page.
  */
 class DtrCalculator
 {
     /**
-     * @return array{employee: employee, month: Carbon, days: array<int, array>, totals: array}
+     * @return array{employee: Employee, month: Carbon, schedule: Schedule, days: array<int, array>, totals: array, signoff: ?DtrSignoff}
      */
-    public function month(employee $employee, int $year, int $month, ?Carbon $today = null): array
+    public function month(Employee $employee, int $year, int $month, ?Carbon $today = null): array
     {
-        $today = ($today ?: Carbon::today())->copy()->startOfDay();
+        $now = $today ? $today->copy() : Carbon::now();
+        $today = $now->copy()->startOfDay();
         $first = Carbon::create($year, $month, 1)->startOfDay();
         $last = $first->copy()->endOfMonth()->startOfDay();
         $startDate = $employee->startdate ? Carbon::parse($employee->startdate)->startOfDay() : null;
+        $schedule = $employee->workSchedule();
 
-        $rows = attendance::where('idemp', $employee->id)
+        $rows = Attendance::where('idemp', $employee->id)
             ->whereBetween('date', [$first->toDateString(), $last->toDateString()])
             ->get()
             ->keyBy(fn ($row) => Carbon::parse($row->date)->toDateString());
 
+        $holidays = $this->holidays($first, $last);
+        $leaves = Leave::where('idemp', $employee->id)
+            ->where('start_date', '<=', $last->toDateString())
+            ->where('end_date', '>=', $first->toDateString())
+            ->get();
+
         $days = [];
-        $totals = ['present' => 0.0, 'absent' => 0.0, 'late_minutes' => 0, 'late_count' => 0, 'undertime_minutes' => 0];
+        $totals = ['present' => 0.0, 'absent' => 0.0, 'leave' => 0.0, 'late_minutes' => 0, 'late_count' => 0, 'undertime_minutes' => 0];
 
         foreach (CarbonPeriod::create($first, $last) as $date) {
             $key = $date->toDateString();
@@ -45,63 +59,163 @@ class DtrCalculator
                 'late' => 0,
                 'undertime' => 0,
                 'status' => null,
+                'attendance_id' => $row?->idattend,
+                'edited' => $row?->edited_at ? ['by' => $row->edited_by, 'reason' => $row->edit_reason, 'at' => $row->edited_at] : null,
             ];
 
-            if (!$this->isWorkday($date)) {
+            // What excuses each half of the day (a holiday name or a leave type).
+            $excused = $this->excused($date, $holidays, $leaves);
+
+            if (!$schedule->worksOn($date)) {
                 $day['status'] = $row ? 'worked (day off)' : 'day off';
             } elseif ($date->gt($today) || ($startDate && $date->lt($startDate))) {
-                $day['status'] = '';
+                $day['status'] = $excused['am'] && $excused['am'] === $excused['pm'] ? $excused['am'] : '';
+            } elseif ($schedule->isStraight()) {
+                $this->shiftDay($day, $date, $schedule, $excused, $now, $totals);
             } else {
-                $this->measure($day, $date);
-                $morning = (bool) $day['amin'];
-                $afternoon = (bool) $day['pmin'];
-
-                if ($morning && $afternoon) {
-                    $day['status'] = 'present';
-                    $totals['present'] += 1;
-                } elseif ($morning || $afternoon) {
-                    $day['status'] = $morning ? 'half day (AM)' : 'half day (PM)';
-                    $totals['present'] += 0.5;
-                    // Today's afternoon may still be to come.
-                    if (!$date->eq($today)) {
-                        $totals['absent'] += 0.5;
-                    }
-                } elseif ($date->eq($today)) {
-                    $day['status'] = 'no scan yet';
-                } else {
-                    $day['status'] = 'absent';
-                    $totals['absent'] += 1;
-                }
-
-                $totals['late_minutes'] += $day['late'];
-                $totals['late_count'] += $day['late'] > 0 ? 1 : 0;
-                $totals['undertime_minutes'] += $day['undertime'];
+                $this->splitDay($day, $date, $schedule, $excused, $today, $totals);
             }
 
             $days[] = $day;
         }
 
-        return ['employee' => $employee, 'month' => $first, 'days' => $days, 'totals' => $totals];
+        return [
+            'employee' => $employee,
+            'month' => $first,
+            'schedule' => $schedule,
+            'days' => $days,
+            'totals' => $totals,
+            'signoff' => DtrSignoff::for($employee->id, $first->format('Y-m')),
+        ];
     }
 
-    /** Fills in minutes late and undertime for one day. */
-    private function measure(array &$day, Carbon $date): void
+    /** A morning-and-afternoon day. */
+    private function splitDay(array &$day, Carbon $date, Schedule $schedule, array $excused, Carbon $today, array &$totals): void
     {
-        $scheduled = fn (string $key) => Carbon::parse($date->toDateString() . ' ' . config("attendance.schedule.$key"));
+        $scheduled = fn (string $key) => Carbon::parse($date->toDateString() . ' ' . $schedule->$key);
         // Whole minutes from $from to $to, or 0 if $to isn't later.
         $gap = fn (?Carbon $from, ?Carbon $to) => $from && $to && $to->gt($from) ? (int) floor($from->diffInMinutes($to)) : 0;
 
-        // Late: arrived after the start of the morning / afternoon.
+        // Late: arrived after the start of the morning / afternoon. Undertime: left before its end.
         $day['late'] = $gap($scheduled('am_in'), $day['amin']) + $gap($scheduled('pm_in'), $day['pmin']);
-
-        // Undertime: left before the end of the morning / afternoon.
         $day['undertime'] = $gap($day['amout'], $scheduled('am_out')) + $gap($day['pmout'], $scheduled('pm_out'));
+
+        $isToday = $date->eq($today);
+        $state = [];
+        foreach (['am' => (bool) $day['amin'], 'pm' => (bool) $day['pmin']] as $half => $attended) {
+            if ($attended) {
+                $state[$half] = 'present';
+                $totals['present'] += 0.5;
+            } elseif ($excused[$half]) {
+                $state[$half] = $excused[$half];
+                if ($excused[$half . '_leave']) {
+                    $totals['leave'] += 0.5;
+                }
+            } elseif ($isToday) {
+                // Today's scans may still be to come.
+                $state[$half] = 'pending';
+            } else {
+                $state[$half] = 'absent';
+                $totals['absent'] += 0.5;
+            }
+        }
+
+        $day['status'] = $this->splitLabel($state['am'], $state['pm']);
+
+        $totals['late_minutes'] += $day['late'];
+        $totals['late_count'] += $day['late'] > 0 ? 1 : 0;
+        $totals['undertime_minutes'] += $day['undertime'];
     }
 
-    private function isWorkday(Carbon $date): bool
+    private function splitLabel(string $am, string $pm): string
     {
-        return in_array($date->dayOfWeekIso, config('attendance.workdays'), true)
-            && !in_array($date->toDateString(), config('attendance.holidays'), true);
+        if ($am === $pm) {
+            // present, absent, or the same leave / holiday all day
+            return $am === 'pending' ? 'no scan yet' : $am;
+        }
+        if ($am === 'present' && in_array($pm, ['absent', 'pending'], true)) {
+            return 'half day (AM)';
+        }
+        if ($pm === 'present' && in_array($am, ['absent', 'pending'], true)) {
+            return 'half day (PM)';
+        }
+
+        $show = fn ($s) => $s === 'pending' ? 'no scan yet' : $s;
+
+        return 'AM ' . $show($am) . ' · PM ' . $show($pm);
+    }
+
+    /** A straight shift (one time in, one time out). */
+    private function shiftDay(array &$day, Carbon $date, Schedule $schedule, array $excused, Carbon $now, array &$totals): void
+    {
+        [$start, $end] = $schedule->shiftWindow($date);
+        $in = $day['amin'];
+        $out = $day['pmout'];
+
+        if ($in) {
+            $day['late'] = $in->gt($start) ? (int) floor($start->diffInMinutes($in)) : 0;
+            $day['undertime'] = $out && $out->lt($end) ? (int) floor($out->diffInMinutes($end)) : 0;
+            $totals['present'] += 1;
+            $day['status'] = $out || $now->lt($end) ? 'present' : 'present (no time out)';
+            $totals['late_minutes'] += $day['late'];
+            $totals['late_count'] += $day['late'] > 0 ? 1 : 0;
+            $totals['undertime_minutes'] += $day['undertime'];
+        } elseif ($excused['am'] || $excused['pm']) {
+            // Any holiday or leave on the day the shift starts covers the shift.
+            $day['status'] = $excused['am'] ?: $excused['pm'];
+            if ($excused['am_leave'] || $excused['pm_leave']) {
+                $totals['leave'] += 1;
+            }
+        } elseif ($now->lt($end)) {
+            $day['status'] = 'no scan yet';
+        } else {
+            $day['status'] = 'absent';
+            $totals['absent'] += 1;
+        }
+    }
+
+    /**
+     * @return array{am: ?string, pm: ?string, am_leave: bool, pm_leave: bool}
+     */
+    private function excused(Carbon $date, array $holidays, $leaves): array
+    {
+        $result = ['am' => null, 'pm' => null, 'am_leave' => false, 'pm_leave' => false];
+
+        foreach ($holidays[$date->toDateString()] ?? [] as $holiday) {
+            foreach ($holiday['half'] ? [$holiday['half']] : ['am', 'pm'] as $half) {
+                $result[$half] ??= $holiday['name'];
+            }
+        }
+
+        foreach ($leaves as $leave) {
+            if ($date->between($leave->start_date->copy()->startOfDay(), $leave->end_date->copy()->endOfDay())) {
+                foreach ($leave->half ? [$leave->half] : ['am', 'pm'] as $half) {
+                    if (!$result[$half]) {
+                        $result[$half] = $leave->type;
+                        $result[$half . '_leave'] = true;
+                    }
+                }
+            }
+        }
+
+        return $result;
+    }
+
+    /** @return array<string, array<int, array{name: string, half: ?string}>> keyed by Y-m-d */
+    private function holidays(Carbon $first, Carbon $last): array
+    {
+        $holidays = [];
+
+        foreach (Holiday::whereBetween('date', [$first->toDateString(), $last->toDateString()])->get() as $holiday) {
+            $holidays[$holiday->date->toDateString()][] = ['name' => 'holiday: ' . $holiday->name, 'half' => $holiday->half];
+        }
+
+        // Dates listed in ATTENDANCE_HOLIDAYS on the server.
+        foreach (config('attendance.holidays') as $date) {
+            $holidays[$date][] = ['name' => 'holiday', 'half' => null];
+        }
+
+        return $holidays;
     }
 
     private function time($value): ?Carbon

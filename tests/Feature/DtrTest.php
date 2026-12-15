@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Models\attendance;
+use App\Models\Attendance;
 use App\Support\DtrCalculator;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -15,7 +15,7 @@ class DtrTest extends TestCase
     private function scan(int $employeeId, string $date, ?string $amin, ?string $amout, ?string $pmin, ?string $pmout): void
     {
         $at = fn ($t) => $t ? "$date $t:00" : null;
-        attendance::create([
+        Attendance::create([
             'idemp' => $employeeId, 'date' => $date,
             'amin' => $at($amin), 'amout' => $at($amout), 'pmin' => $at($pmin), 'pmout' => $at($pmout),
         ]);
@@ -51,7 +51,7 @@ class DtrTest extends TestCase
 
         $this->assertSame('half day (AM)', $this->day($record, '2030-03-06')['status']);
         $this->assertSame('absent', $this->day($record, '2030-03-07')['status']);
-        $this->assertSame('day off', $this->day($record, '2030-03-08')['status']);
+        $this->assertSame('holiday', $this->day($record, '2030-03-08')['status']);
         $this->assertSame('worked (day off)', $this->day($record, '2030-03-09')['status']);
         $this->assertSame('day off', $this->day($record, '2030-03-10')['status']);  // Sunday
         $this->assertSame('no scan yet', $this->day($record, '2030-03-11')['status']); // today

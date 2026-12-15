@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Models\user;
+use App\Models\User;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
@@ -79,6 +79,6 @@ class PasswordTest extends TestCase
             'password_confirmation' => 'brand-new-pass',
         ])->assertSessionHasNoErrors();
 
-        $this->assertTrue(Hash::check('brand-new-pass', user::find($admin->username)->password));
+        $this->assertTrue(Hash::check('brand-new-pass', User::find($admin->username)->password));
     }
 }

@@ -62,6 +62,15 @@
             <label class="form-label" for="phone{{ $employee->id }}">Phone</label>
             <input class="form-control" type="tel" id="phone{{ $employee->id }}" name="phone" value="{{ $val('phone') }}" required minlength="11" maxlength="11" inputmode="numeric">
           </div>
+          <div class="col-md-6">
+            <label class="form-label" for="schedule{{ $employee->id }}">Schedule</label>
+            <select class="form-select" id="schedule{{ $employee->id }}" name="schedule_id">
+              <option value="">Office hours ({{ \App\Models\Schedule::officeDefault()->hoursLabel() }})</option>
+              @foreach ($schedules as $schedule)
+                <option value="{{ $schedule->id }}" @selected((string) $val('schedule_id') === (string) $schedule->id)>{{ $schedule->name }} ({{ $schedule->hoursLabel() }})</option>
+              @endforeach
+            </select>
+          </div>
           <div class="col-12">
             <label class="form-label" for="image{{ $employee->id }}">Photo</label>
             @if ($employee->photo_url)
@@ -83,7 +92,34 @@
   </div>
 </div>
 
-<!-- Delete Modal -->
+@if ($employee->active)
+<!-- Lost card / leaving -->
+<div class="modal fade" id="more{{ $employee->id }}" tabindex="-1" aria-labelledby="moreLabel{{ $employee->id }}" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="moreLabel{{ $employee->id }}">{{ $employee->firstname }} {{ $employee->lastname }}</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <h6 class="fw-bold text-dark">Lost or damaged QR card</h6>
+        <p class="small">Prints a new card. The old card stops working straight away; nobody else's card changes. (Card {{ max(1, (int) $employee->card_version) }} now.)</p>
+        <form method="POST" action="{{ route('employee.replaceCard', $employee->id) }}" target="_blank" class="mb-4">
+          @csrf
+          <button type="submit" class="btn btn-outline-primary" onclick="setTimeout(() => location.reload(), 500)"><i class="fas fa-qrcode me-1"></i> Replace card</button>
+        </form>
+        <h6 class="fw-bold text-dark">Leaving the school</h6>
+        <p class="small">Deactivating keeps all of their attendance records. They can no longer scan in or sign in, and you can reactivate them later.</p>
+        <form method="POST" action="{{ route('employee.deactivate', $employee->id) }}">
+          @csrf
+          <button type="submit" class="btn btn-danger"><i class="fas fa-user-slash me-1"></i> Deactivate</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+@else
+<!-- Delete permanently -->
 <div class="modal fade" id="delete{{ $employee->id }}" tabindex="-1" aria-labelledby="deleteLabel{{ $employee->id }}" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered">
     <div class="modal-content">
@@ -91,19 +127,19 @@
         @csrf
         @method('DELETE')
         <div class="modal-header">
-          <h5 class="modal-title" id="deleteLabel{{ $employee->id }}">Remove employee?</h5>
+          <h5 class="modal-title" id="deleteLabel{{ $employee->id }}">Delete permanently?</h5>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <div class="modal-body">
-          <p class="text-center">Are you sure you want to remove</p>
-          <h5 class="text-center">{{ $employee->firstname }} {{ $employee->lastname }}?</h5>
-          <p class="text-center text-muted small mb-0">Their attendance records, login and any events they created are removed too.</p>
+          <p>Only for someone added by mistake: <strong>{{ $employee->firstname }} {{ $employee->lastname }}</strong> and their login are removed for good.</p>
+          <p class="small text-muted mb-0">If they have any attendance or leave, deleting is refused, because those records must be kept.</p>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-          <button type="submit" class="btn btn-danger"><i class="fas fa-trash me-1"></i> Remove</button>
+          <button type="submit" class="btn btn-danger"><i class="fas fa-trash me-1"></i> Delete permanently</button>
         </div>
       </form>
     </div>
   </div>
 </div>
+@endif

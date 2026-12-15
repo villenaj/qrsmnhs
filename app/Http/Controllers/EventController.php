@@ -2,13 +2,14 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\event;
+use App\Models\Event;
+use App\Support\Audit;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
-class eventController extends Controller
+class EventController extends Controller
 {
 	public const AUDIENCES = [
 		'All',
@@ -29,11 +30,11 @@ class eventController extends Controller
 			? Carbon::createFromFormat('Y-m-d', "$value-01")->startOfDay()
 			: Carbon::today()->startOfMonth();
 
-		$upcoming = event::where('end', '>=', Carbon::now())->orderBy('start')->get();
+		$upcoming = Event::where('end', '>=', Carbon::now())->orderBy('start')->get();
 
 		// Titles of the events on each day of the calendar month (Y-m-d => [titles]).
 		$calendar = [];
-		$inMonth = event::where('start', '<=', $month->copy()->endOfMonth())
+		$inMonth = Event::where('start', '<=', $month->copy()->endOfMonth())
 			->where('end', '>=', $month)
 			->orderBy('start')
 			->get();
@@ -56,19 +57,21 @@ class eventController extends Controller
 	{
 		[$data, $start, $end] = $this->validated($request, 'addEvent');
 
-		$event = new event;
+		$event = new Event;
 		$event->fill($data);
 		$event->start = $start;
 		$event->end = $end;
 		$event->idemp = $request->user()->idemp;
 		$event->save();
 
+		Audit::record('event.added', "Added event \"{$event->title}\"", 'event', $event->id);
+
 		return redirect('/event/eventmodify')->with('message', "Added \"{$event->title}\".");
 	}
 
 	public function update(Request $request, $id)
 	{
-		$event = event::findOrFail($id);
+		$event = Event::findOrFail($id);
 
 		$request->merge(['editing' => $event->id]);
 		[$data, $start, $end] = $this->validated($request, 'editEvent');
@@ -78,13 +81,17 @@ class eventController extends Controller
 		$event->end = $end;
 		$event->save();
 
+		Audit::record('event.updated', "Updated event \"{$event->title}\"", 'event', $event->id);
+
 		return redirect('/event/eventmodify')->with('message', "Updated \"{$event->title}\".");
 	}
 
 	public function delete($id)
 	{
-		$event = event::findOrFail($id);
+		$event = Event::findOrFail($id);
 		$event->delete();
+
+		Audit::record('event.removed', "Removed event \"{$event->title}\"", 'event', $id);
 
 		return redirect('/event/eventmodify')->with('message', "Removed \"{$event->title}\".");
 	}
@@ -93,7 +100,7 @@ class eventController extends Controller
 	{
 		// Upcoming first (soonest at the top), then past events, most recent first.
 		$now = Carbon::now();
-		$events = event::orderBy('start')->get();
+		$events = Event::orderBy('start')->get();
 		$events = $events->filter(fn ($e) => Carbon::parse($e->end)->gte($now))
 			->concat($events->filter(fn ($e) => Carbon::parse($e->end)->lt($now))->reverse())
 			->values();
