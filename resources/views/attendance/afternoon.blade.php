@@ -25,11 +25,10 @@
             </thead>
             <tbody>
               @foreach($afternoons as $index => $afternoon)
-                @if($afternoon->amin)
                   <tr>
                     <td>{{ date('F j, Y', strtotime($afternoon->date)) }}</td>
                     <td>{{ $employees[$index]->firstname }} {{ $employees[$index]->lastname }}</td>
-                    <td>{{ date('H:i', strtotime($afternoon->amin)) }}</td>
+                    <td>{{ $afternoon->amin ? date('H:i', strtotime($afternoon->amin)) : '' }}</td>
                     @if($afternoon->amout)
                       <td>{{ date('H:i', strtotime($afternoon->amout)) }}</td>
                     @else
@@ -46,7 +45,6 @@
                       <td></td>
                     @endif
                   </tr>
-                @endif
               @endforeach
             </tbody>
           </table>

@@ -29,7 +29,7 @@
             </a>
             <hr class="sidebar-divider my-0">
             <ul class="navbar-nav text-light" id="accordionSidebar">
-                @if ($user = Session::get('user'))
+                @auth
                     <li class="nav-item">
                         <a class="nav-link {{ (request()->is('/')) ? 'active' : '' }}" href="/">
                             <i class="fas fa-tachometer-alt"></i>
@@ -54,6 +54,12 @@
                         <a class="nav-link {{ (request()->is('event')) ? 'active' : '' }}" href="/event">
                             <i class="far fa-calendar-plus"></i>
                             <span>Events</span>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link {{ request()->is('account/password') ? 'active' : '' }}" href="{{ route('password.change') }}">
+                            <i class="fas fa-key"></i>
+                            <span>Change password</span>
                         </a>
                     </li>
                     <li class="nav-item">
@@ -85,7 +91,7 @@
                             <span>Login</span>
                         </a>
                     </li>
-                @endif
+                @endauth
             </ul>
         </div>
       </nav>

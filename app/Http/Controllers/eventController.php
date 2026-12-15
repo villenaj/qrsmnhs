@@ -2,146 +2,127 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Auth;
 use App\Models\event;
-use App\Models\employee;
-use Session;
+use Carbon\Carbon;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class eventController extends Controller
 {
-    //
-    public function event() {
-        $events = event::all();
+	public const AUDIENCES = [
+		'All',
+		'Master Teacher I',
+		'Master Teacher II',
+		'Master Teacher III',
+		'Administrator',
+		'Staff',
+	];
 
-        // Dates (Y-m-d) in the current month that have an event, for the calendar.
-        $eventDates = $events
-            ->map(fn ($e) => date('Y-m-d', strtotime($e->start)))
-            ->unique()
-            ->values()
-            ->all();
+	public function event()
+	{
+		$events = event::orderBy('start')->get();
 
-        return view('/event')->with('events', $events)->with('eventDates', $eventDates);
-    }
+		// Dates (Y-m-d) that have an event, for the calendar.
+		$eventDates = $events
+			->map(fn ($e) => Carbon::parse($e->start)->format('Y-m-d'))
+			->unique()
+			->values()
+			->all();
 
-    /**
-     * Details table for one event, loaded by AJAX on the Events page.
-     */
-    public function details($id) {
-        $event = event::findOrFail($id);
-        return view('event/details')->with('event', $event);
-    }
-
-    public function saveEvent(Request $request)
-    {
-		// Create a new member record
-		$newEvent = new event;
-	    
-	    $newEvent->title = $request->title;
-	    $newEvent->description = $request->description;
-	    $newEvent->who = $request->who;
-	    $newEvent->start = date('Y-m-d H:i:s', strtotime($request->start . ' ' . $request->starttime));
-	    $newEvent->end = date('Y-m-d H:i:s', strtotime($request->end . ' ' . $request->endtime));
-	    $newEvent->location = $request->location;
-        $newEvent->idemp = $request->session()->get('user')->idemp;
-	    
-	    $newEvent->save();
-
-	    return redirect('/event');
+		return view('/event')->with('events', $events)->with('eventDates', $eventDates);
 	}
 
-	public function update(Request $request, $id){
+	/**
+	 * Details table for one event, loaded by AJAX on the Events page.
+	 */
+	public function details($id)
+	{
 		$event = event::findOrFail($id);
-		$startdate = $request->input('startdate');
-    	$starttime = $request->input('starttime');
-
-		$enddate = $request->input('enddate');
-    	$endtime = $request->input('endtime');
-		
-		$event->title = $request->title;
-		$event->description = $request->description;
-		$event->start = date('Y-m-d H:i:s', strtotime("$startdate $starttime"));
-		$event->end = date('Y-m-d H:i:s', strtotime("$enddate $endtime"));
-		$event->who = $request->who;
-		$event->location = $request->location;
-
-		$event->save();
- 
-		return redirect('/event/eventmodify');
+		return view('event/details')->with('event', $event);
 	}
- 
+
+	public function saveEvent(Request $request)
+	{
+		[$data, $start, $end] = $this->validated($request, 'addEvent');
+
+		$event = new event;
+		$event->fill($data);
+		$event->start = $start;
+		$event->end = $end;
+		$event->idemp = $request->user()->idemp;
+		$event->save();
+
+		return redirect('/event/eventmodify')->with('message', "Added \"{$event->title}\".");
+	}
+
+	public function update(Request $request, $id)
+	{
+		$event = event::findOrFail($id);
+
+		$request->merge(['editing' => $event->id]);
+		[$data, $start, $end] = $this->validated($request, 'editEvent');
+
+		$event->fill($data);
+		$event->start = $start;
+		$event->end = $end;
+		$event->save();
+
+		return redirect('/event/eventmodify')->with('message', "Updated \"{$event->title}\".");
+	}
+
 	public function delete($id)
 	{
-		$events = event::findOrFail($id);
-		$events->delete();
-  
-		return redirect('/event/eventmodify');
+		$event = event::findOrFail($id);
+		$event->delete();
+
+		return redirect('/event/eventmodify')->with('message', "Removed \"{$event->title}\".");
 	}
 
 	public function modify()
 	{
-		$events = event::all();
+		$events = event::orderBy('start')->get();
 		$fields = [
-			[
-			  'label' => 'Title',
-			  'type' => 'text',
-			  'name' => 'title',
-			  'required' => true
-			],
-			[
-				'label' => 'Description',
-				'type' => 'text',
-				'name' => 'description',
-                'required' => true
-			],
-  			[   'label' => 'Who',
-				'type' => 'select',
-				'name' => 'who',
-				'required' => true,
-				'options' => [
-                    'All',
-					'Master Teacher I',
-					'Master Teacher II',
-					'Master Teacher III',
-					'Administrator',
-					'Staff'
-				]
-  			],
-  			[   'label' => 'Start Date',    
-				'type' => 'date',    
-				'name' => 'start',
-				'required' => true,
-				'options' => [],
-				'min' => now()->format('Y-m-d')
-			],
-            [   'label' => 'Start Time',    
-				'type' => 'time',    
-				'name' => 'starttime',
-				'required' => true,
-				'options' => []
-			],
-			[   'label' => 'End Date',    
-				'type' => 'date',    
-				'name' => 'end',
-				'required' => true,   
-				'options' => [],
-                'min' => now()->format('Y-m-d')
-			],
-            [   'label' => 'End Time',    
-				'type' => 'time',    
-				'name' => 'endtime',
-				'required' => true,
-				'options' => []
-			],
-            [
-				'label' => 'Location',
-				'type' => 'text',
-				'name' => 'location',
-                'required' => true
-			],
-
+			['label' => 'Title', 'type' => 'text', 'name' => 'title', 'required' => true],
+			['label' => 'Description', 'type' => 'text', 'name' => 'description', 'required' => true],
+			['label' => 'Who', 'type' => 'select', 'name' => 'who', 'required' => true, 'options' => self::AUDIENCES],
+			['label' => 'Start date', 'type' => 'date', 'name' => 'startdate', 'required' => true, 'min' => now()->format('Y-m-d')],
+			['label' => 'Start time', 'type' => 'time', 'name' => 'starttime', 'required' => true],
+			['label' => 'End date', 'type' => 'date', 'name' => 'enddate', 'required' => true, 'min' => now()->format('Y-m-d')],
+			['label' => 'End time', 'type' => 'time', 'name' => 'endtime', 'required' => true],
+			['label' => 'Location', 'type' => 'text', 'name' => 'location', 'required' => true],
 		];
-		return view('/event/eventmodify')->with('events', $events)->with('fields', $fields);
+
+		return view('/event/eventmodify')->with('events', $events)->with('fields', $fields)->with('audiences', self::AUDIENCES);
+	}
+
+	/**
+	 * @return array{0: array, 1: string, 2: string} the event fields, start and end
+	 */
+	private function validated(Request $request, string $bag): array
+	{
+		$data = $request->validateWithBag($bag, [
+			'title' => ['required', 'string', 'max:255'],
+			'description' => ['required', 'string', 'max:2000'],
+			'who' => ['required', Rule::in(self::AUDIENCES)],
+			'startdate' => ['required', 'date'],
+			'starttime' => ['required', 'date_format:H:i,H:i:s'],
+			'enddate' => ['required', 'date'],
+			'endtime' => ['required', 'date_format:H:i,H:i:s'],
+			'location' => ['required', 'string', 'max:255'],
+		]);
+
+		$start = Carbon::parse("{$data['startdate']} {$data['starttime']}");
+		$end = Carbon::parse("{$data['enddate']} {$data['endtime']}");
+
+		if ($end->lte($start)) {
+			throw ValidationException::withMessages(['endtime' => 'The event must end after it starts.'])->errorBag($bag);
+		}
+
+		return [
+			collect($data)->only(['title', 'description', 'who', 'location'])->all(),
+			$start->format('Y-m-d H:i:s'),
+			$end->format('Y-m-d H:i:s'),
+		];
 	}
 }

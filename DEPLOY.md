@@ -1,0 +1,59 @@
+# Deploying this update to Heroku
+
+This update moves the site from Laravel 9 to Laravel 13 and changes how sign-in, photos and the database work. Go through this list in order. The steps marked **once** only apply to this update.
+
+## 1. Before deploying
+
+- [ ] **Once: rotate the leaked credentials.** Older commits of this repository contain the ClearDB database password and a OneSignal API key. Removing them from the code doesn't remove them from the git history, so treat them as public:
+  - ClearDB: reset the database password in the ClearDB dashboard (Heroku → Resources → ClearDB). The site doesn't read `CLEARDB_DATABASE_URL` itself. It reads `DB_URL` or `DATABASE_URL` (either works), or `DB_HOST`, `DB_DATABASE`, `DB_USERNAME` and `DB_PASSWORD`. Update whichever ones the app has with the new password.
+  - OneSignal: the site no longer uses OneSignal. Revoke the key in the OneSignal dashboard, or delete the app there.
+- [ ] **Once: back up the database.** The migrations rename and change columns. In the ClearDB dashboard, or with `mysqldump`, make a backup you can restore.
+- [ ] Check that the Heroku app uses PHP 8.3 or later. `composer.json` asks for `^8.3`, and Heroku picks the PHP version from it.
+
+## 2. Config vars
+
+Set these in Heroku → Settings → Config Vars (or `heroku config:set NAME=value`):
+
+| Var | Value |
+|---|---|
+| `APP_ENV` | `production` |
+| `APP_DEBUG` | `false` |
+| `APP_KEY` | Keep the existing one. A new key signs everyone out and breaks QR cards when `QR_SECRET` is not set |
+| `APP_URL` | The site's https address. Links in emails use it |
+| `APP_TIMEZONE` | `Asia/Manila` |
+| `TRUSTED_PROXIES` | `*` so Laravel sees https and the visitor's IP behind Heroku's router |
+| `LOG_CHANNEL` | `errorlog` so errors appear in `heroku logs` |
+| `SESSION_DRIVER`, `CACHE_STORE` | `file` is fine on one dyno. With more than one dyno, use `database` (run `php artisan make:session-table` and `make:cache-table` first) |
+| `QR_SECRET` | Optional. Without it, cards are signed with `APP_KEY`. Set it before printing cards if you might ever change `APP_KEY`. **Changing it invalidates every printed card** |
+| `CLOUDINARY_URL` | `cloudinary://API_KEY:API_SECRET@CLOUD_NAME`. **Required on Heroku**: without it, photos are saved on the dyno's disk and lost on every restart |
+| `MAIL_MAILER`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS` | An SMTP account. **Required**: registration and password resets send email. For Gmail use an app password, host `smtp.gmail.com`, port `587` |
+| `ATTENDANCE_*` | Office hours, workdays and holidays for the DTR. See the README. The defaults are 08:00–12:00 and 13:00–17:00, Monday to Friday, with no holidays |
+
+Remove config vars the site no longer uses: `ONESIGNAL_*`, `CLOUDINARY_UPLOAD_PRESET`, `CLOUDINARY_NOTIFICATION_URL`, `CACHE_DRIVER` (now `CACHE_STORE`), `BROADCAST_DRIVER`.
+
+## 3. Deploy
+
+- [ ] Push the code to Heroku (or deploy from the GitHub tab).
+- [ ] Run the migrations:
+
+  ```bash
+  heroku run php artisan migrate --force
+  ```
+
+  On the existing database, this:
+  - renames the misspelled events columns, makes long event descriptions possible, and adds the missing leading 0 to phone numbers that lost it;
+  - adds email confirmation and marks every existing account as already confirmed;
+  - adds the tables the scanner app's sign-in needs.
+
+- [ ] Clear the caches: `heroku run php artisan optimize:clear`.
+
+## 4. After deploying
+
+- [ ] **Everyone has to sign in again.** Laravel 13 stores sessions differently, so old sessions no longer work.
+- [ ] Sign in as an administrator and open each page: Dashboard, Employees, Morning, Afternoon, DTR, Events.
+- [ ] Check that existing employee photos still show. Photos uploaded before this update are still on Cloudinary, and the site finds them from the cloud name in `CLOUDINARY_URL`.
+- [ ] Test the email: use **Forgot password** on the login page with your own address. If no email arrives, check the `MAIL_*` vars and `heroku logs --tail`.
+- [ ] If there's no administrator who can sign in: `heroku run php artisan admin:create`.
+- [ ] Print the QR cards: **Employees → Print all QR cards**. The cards from before the scanner app have no signature, so the scanner rejects them.
+- [ ] Sign in to the scanner app with the site's https address, and scan a card.
+- [ ] Add this year's holidays to `ATTENDANCE_HOLIDAYS`, or the DTR counts them as absences.

@@ -3,6 +3,9 @@
 
 <div class="container-fluid">
     <h3 class="text-dark mb-4" style="margin-top: 20px;">All Events</h3>
+    @if (session('message'))
+      <div class="alert alert-success">{{ session('message') }}</div>
+    @endif
     <div class="card shadow">
       <div class="card-header py-3">
         <p class="text-primary m-0 fw-bold">Events Info
@@ -52,4 +55,14 @@
     </div>
     @include('event/eventadd')
 </div>
+<script>
+  // After a failed save, reopen the form that was being filled in.
+  document.addEventListener('DOMContentLoaded', function () {
+    @if ($errors->addEvent->any())
+      bootstrap.Modal.getOrCreateInstance(document.getElementById('modal-1')).show();
+    @elseif ($errors->editEvent->any() && old('editing'))
+      bootstrap.Modal.getOrCreateInstance(document.getElementById('edit{{ old('editing') }}')).show();
+    @endif
+  });
+</script>
 @endsection

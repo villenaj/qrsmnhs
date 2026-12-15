@@ -34,8 +34,12 @@ class ScannerController extends Controller
             return response()->json(['message' => 'The email or password is incorrect.'], 401);
         }
 
-        if ($user->role !== 'Admin') {
+        if (!$user->isAdmin()) {
             return response()->json(['message' => 'Only administrators can sign in a scanner.'], 403);
+        }
+
+        if (!$user->hasVerifiedEmail()) {
+            return response()->json(['message' => 'Confirm this account\'s email address on the website first.'], 403);
         }
 
         $token = $user->createToken($data['device_name'], ['scanner'])->plainTextToken;
@@ -127,7 +131,7 @@ class ScannerController extends Controller
             'id' => $employee->id,
             'name' => trim($employee->firstname . ' ' . $employee->lastname),
             'position' => $employee->position,
-            'photo_url' => $employee->image ? asset('uploads/' . $employee->image) : null,
+            'photo_url' => $employee->photo_url,
         ];
     }
 }

@@ -16,3 +16,6 @@ yarn-error.log
 /.fleet
 /.idea
 /.vscode
+
+# Photos uploaded during local development (no Cloudinary account)
+/public/uploads/local-*

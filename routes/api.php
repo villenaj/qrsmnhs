@@ -11,12 +11,12 @@ use Illuminate\Support\Facades\Route;
 */
 
 Route::prefix('scanner')->group(function () {
-    Route::post('/login', [ScannerController::class, 'login'])->middleware('throttle:10,1');
+    Route::post('/login', [ScannerController::class, 'login'])->middleware('throttle:login');
 
     Route::middleware(['auth:sanctum', 'abilities:scanner'])->group(function () {
         Route::post('/logout', [ScannerController::class, 'logout']);
         Route::get('/me', [ScannerController::class, 'me']);
-        Route::post('/scan', [ScannerController::class, 'scan'])->middleware('throttle:120,1');
+        Route::post('/scan', [ScannerController::class, 'scan'])->middleware('throttle:scans');
         Route::get('/today', [ScannerController::class, 'today']);
     });
 });

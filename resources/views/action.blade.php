@@ -1,100 +1,107 @@
+{{-- Edit and delete pop-ups for one employee. --}}
+@php($useOld = (string) old('editing') === (string) $employee->id)
+@php($val = fn ($field) => $useOld ? old($field) : $employee->$field)
 
 <!-- Edit Modal -->
-<div class="modal fade" id="edit{{$employee->id}}" tabindex="-1" aria-labelledby="myModalLabel" aria-hidden="true">
+<div class="modal fade text-start" id="edit{{ $employee->id }}" tabindex="-1" aria-labelledby="editLabel{{ $employee->id }}" aria-hidden="true">
   <div class="modal-dialog modal-dialog-scrollable">
     <div class="modal-content">
+      <form method="POST" action="{{ route('employee.update', $employee->id) }}" enctype="multipart/form-data">
+        @csrf
+        @method('PATCH')
         <div class="modal-header">
-            <h5 class="modal-title" id="myModalLabel">Edit Employee</h5>
-            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          <h5 class="modal-title" id="editLabel{{ $employee->id }}">Edit Employee</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <div class="modal-body">
-                {!! Form::model($employees, [ 'method' => 'patch','route' => ['employee.update', $employee->id], 'files' => true ]) !!}
-                    <div class="mb-3">
-                        {!! Form::label('id', 'ID Number') !!}
-                        {!! Form::text('id', $employee->id, ['class' => 'form-control']) !!}
-                    </div>
-                    <div class="mb-3">
-                        {!! Form::label('firstname', 'Firstname') !!}
-                        {!! Form::text('firstname', $employee->firstname, ['class' => 'form-control']) !!}
-                    </div>
-                    <div class="mb-3">
-                        {!! Form::label('middlename', 'Middle name') !!}
-                        {!! Form::text('middlename', $employee->middlename, ['class' => 'form-control']) !!}
-                    </div>
-                    <div class="mb-3">
-                        {!! Form::label('lastname', 'Lastname') !!}
-                        {!! Form::text('lastname', $employee->lastname, ['class' => 'form-control']) !!}
-                    </div>
-                    <div class="mb-3">
-                        {!! Form::label('age', 'Age') !!}
-                        {!! Form::number('age', $employee->age, ['class' => 'form-control']) !!}
-                    </div>
-                    <div class="mb-3">
-                        {!! Form::label('position', 'Position') !!}
-                        {!! Form::select('position', [
-                            'Master Teacher I' => 'Master Teacher I',
-                            'Master Teacher II' => 'Master Teacher II',
-                            'Master Teacher III' => 'Master Teacher III',
-                            'Administrator' => 'Administrator',
-                            'Staff' => 'Staff',
-                        ], $employee->position, ['class' => 'form-control']) !!}
-                    </div>
-                    <div class="mb-3">
-                        {!! Form::label('birthday', 'Birthday') !!}
-                        {!! Form::date('birthday', $employee->birthday, ['class' => 'form-control']) !!}
-                    </div>
-                    <div class="mb-3">
-                        {!! Form::label('startdate', 'Start date') !!}
-                        {!! Form::date('startdate', $employee->startdate, ['class' => 'form-control']) !!}
-                    </div>
-                    <div class="mb-3">
-                        {!! Form::label('email', 'Email') !!}
-                        {!! Form::email('email', $employee->email, ['class' => 'form-control']) !!}
-                    </div>
-                    <div class="mb-3">
-                        {!! Form::label('phone', 'Phone') !!}
-                        {!! Form::tel('phone', $employee->phone, ['class' => 'form-control']) !!}
-                    </div>
-                    <div class="mb-3">
-                        {!! Form::label('image', 'Image') !!}
-                        @if ($employee->image)
-                        <div class="text-center" style="margin-bottom: 10px; magin-top: 10px;">
-                            <img width="100" height="100" src="{{ asset('uploads/' . $employee->image) }}">
-                        </div>
-                        @endif
-                        {!! Form::file('image', ['class' => 'form-control']) !!}
-                        {!! Form::hidden('image', Form::old('image')) !!}
-                    </div>
+          @if ($useOld)
+            @include('partials.errors', ['bag' => 'editEmployee'])
+          @endif
+          <div class="mb-3">
+            <label class="form-label" for="id{{ $employee->id }}">ID Number</label>
+            <input class="form-control" id="id{{ $employee->id }}" name="id" value="{{ $val('id') }}" required minlength="7" maxlength="7" inputmode="numeric">
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="firstname{{ $employee->id }}">First name</label>
+            <input class="form-control" id="firstname{{ $employee->id }}" name="firstname" value="{{ $val('firstname') }}" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="middlename{{ $employee->id }}">Middle name</label>
+            <input class="form-control" id="middlename{{ $employee->id }}" name="middlename" value="{{ $val('middlename') }}">
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="lastname{{ $employee->id }}">Last name</label>
+            <input class="form-control" id="lastname{{ $employee->id }}" name="lastname" value="{{ $val('lastname') }}" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="age{{ $employee->id }}">Age</label>
+            <input class="form-control" type="number" id="age{{ $employee->id }}" name="age" value="{{ $val('age') }}" required min="18" max="70">
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="position{{ $employee->id }}">Position</label>
+            <select class="form-select" id="position{{ $employee->id }}" name="position" required>
+              @foreach ($positions as $position)
+                <option value="{{ $position }}" @selected($val('position') === $position)>{{ $position }}</option>
+              @endforeach
+            </select>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="birthday{{ $employee->id }}">Birthday</label>
+            <input class="form-control" type="date" id="birthday{{ $employee->id }}" name="birthday" value="{{ $useOld ? old('birthday') : \Illuminate\Support\Carbon::parse($employee->birthday)->format('Y-m-d') }}" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="startdate{{ $employee->id }}">Start date</label>
+            <input class="form-control" type="date" id="startdate{{ $employee->id }}" name="startdate" value="{{ $useOld ? old('startdate') : \Illuminate\Support\Carbon::parse($employee->startdate)->format('Y-m-d') }}" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="email{{ $employee->id }}">Email</label>
+            <input class="form-control" type="email" id="email{{ $employee->id }}" name="email" value="{{ $val('email') }}" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="phone{{ $employee->id }}">Phone</label>
+            <input class="form-control" type="tel" id="phone{{ $employee->id }}" name="phone" value="{{ $val('phone') }}" required minlength="11" maxlength="11" inputmode="numeric">
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="image{{ $employee->id }}">Photo</label>
+            @if ($employee->photo_url)
+              <div class="text-center mb-2">
+                <img width="100" height="100" style="object-fit: cover;" class="rounded" src="{{ $employee->photo_url }}" alt="">
+              </div>
+            @endif
+            <input class="form-control" type="file" id="image{{ $employee->id }}" name="image" accept="image/*">
+            <div class="form-text">Leave empty to keep the current photo.</div>
+          </div>
         </div>
         <div class="modal-footer">
-            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal"><i class="fa fa-times"></i> Cancel</button>
-            {{Form::button('<i class="fa fa-check-square-o"></i> Update', ['class' => 'btn btn-success', 'type' => 'submit'])}}
-            {{ csrf_field() }}
-            {!! Form::close() !!}
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal"><i class="fa fa-times"></i> Cancel</button>
+          <button type="submit" class="btn btn-success"><i class="fa fa-check-square-o"></i> Update</button>
         </div>
+      </form>
     </div>
   </div>
 </div>
- 
+
 <!-- Delete Modal -->
-<div class="modal fade" id="delete{{$employee->id}}" tabindex="-1" aria-labelledby="myModalLabel" aria-hidden="true">
+<div class="modal fade" id="delete{{ $employee->id }}" tabindex="-1" aria-labelledby="deleteLabel{{ $employee->id }}" aria-hidden="true">
   <div class="modal-dialog">
     <div class="modal-content">
+      <form method="POST" action="{{ route('employee.delete', $employee->id) }}">
+        @csrf
+        @method('DELETE')
         <div class="modal-header">
-            <h5 class="modal-title" id="myModalLabel">Remove Employee</h5>
-            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          <h5 class="modal-title" id="deleteLabel{{ $employee->id }}">Remove Employee</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <div class="modal-body">
-            {!! Form::model($employees, [ 'method' => 'delete','route' => ['employee.delete', $employee->id] ]) !!}
-                <p class="text-center">Are you sure you want to remove</p>
-                <h5 class="text-center">{{$employee->firstname}} {{$employee->lastname}}?</h5>
+          <p class="text-center">Are you sure you want to remove</p>
+          <h5 class="text-center">{{ $employee->firstname }} {{ $employee->lastname }}?</h5>
+          <p class="text-center text-muted small mb-0">Their attendance records, login and any events they created are removed too.</p>
         </div>
         <div class="modal-footer">
-            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal"><i class="fa fa-times"></i> Cancel</button>
-            {{Form::button('<i class="fa fa-trash"></i> Delete', ['class' => 'btn btn-danger', 'type' => 'submit'])}}
-            {{ csrf_field() }}
-            {!! Form::close() !!}
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal"><i class="fa fa-times"></i> Cancel</button>
+          <button type="submit" class="btn btn-danger"><i class="fa fa-trash"></i> Delete</button>
         </div>
+      </form>
     </div>
   </div>
 </div>

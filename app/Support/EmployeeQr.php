@@ -2,6 +2,12 @@
 
 namespace App\Support;
 
+use BaconQrCode\Common\ErrorCorrectionLevel;
+use BaconQrCode\Renderer\Image\SvgImageBackEnd;
+use BaconQrCode\Renderer\ImageRenderer;
+use BaconQrCode\Renderer\RendererStyle\RendererStyle;
+use BaconQrCode\Writer;
+
 /**
  * The text inside an employee's QR code: "SMNHS1:<employee id>:<signature>".
  *
@@ -17,6 +23,18 @@ class EmployeeQr
     {
         $base = self::PREFIX . ':' . $employeeId;
         return $base . ':' . self::sign($base);
+    }
+
+    /**
+     * The employee's QR code as an inline SVG image.
+     */
+    public static function svg($employeeId, int $size = 220): string
+    {
+        $writer = new Writer(new ImageRenderer(new RendererStyle($size, 1), new SvgImageBackEnd()));
+        $svg = $writer->writeString(self::payload($employeeId), 'UTF-8', ErrorCorrectionLevel::M());
+
+        // Drop the XML declaration so the SVG can be placed inside HTML.
+        return preg_replace('/^<\?xml[^>]*>\s*/', '', $svg);
     }
 
     /**

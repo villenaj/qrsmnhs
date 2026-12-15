@@ -92,6 +92,7 @@ class CreateAdmin extends Command
             }
             $user->password = Hash::make($password);
             $user->role = 'Admin';
+            $user->email_verified_at ??= now();
             $user->save();
         });
 

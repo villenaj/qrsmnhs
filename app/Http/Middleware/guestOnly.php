@@ -4,15 +4,16 @@ namespace App\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 
 /**
- * Sends already-logged-in users from the login/signup pages to the dashboard.
+ * Sends already signed-in users from the login and registration pages to the dashboard.
  */
 class guestOnly
 {
     public function handle(Request $request, Closure $next)
     {
-        if (session()->has('user')) {
+        if (Auth::check()) {
             return redirect('/');
         }
 

@@ -16,4 +16,22 @@ return [
     // A second scan of the same person within this many minutes is ignored,
     // so holding a card in front of the camera doesn't check them out.
     'duplicate_minutes' => (int) env('ATTENDANCE_DUPLICATE_MINUTES', 5),
+
+    /*
+    | Office hours, used on the DTR to work out late arrivals, undertime and
+    | absences.
+    */
+    'schedule' => [
+        'am_in' => env('ATTENDANCE_AM_IN', '08:00'),
+        'am_out' => env('ATTENDANCE_AM_OUT', '12:00'),
+        'pm_in' => env('ATTENDANCE_PM_IN', '13:00'),
+        'pm_out' => env('ATTENDANCE_PM_OUT', '17:00'),
+    ],
+
+    // Working days: 1 = Monday ... 7 = Sunday.
+    'workdays' => array_map('intval', explode(',', env('ATTENDANCE_WORKDAYS', '1,2,3,4,5'))),
+
+    // Dates (YYYY-MM-DD, comma-separated) that are not working days, such as
+    // holidays and class suspensions, so they aren't counted as absences.
+    'holidays' => array_filter(array_map('trim', explode(',', env('ATTENDANCE_HOLIDAYS', '')))),
 ];

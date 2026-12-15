@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use App\Support\PhotoStore;
 use Illuminate\Database\Eloquent\Model;
 
 class employee extends Model
@@ -24,4 +25,15 @@ class employee extends Model
         'phone', 
         'image'
     ];
+
+    /** URL of the employee's photo, or null. */
+    public function getPhotoUrlAttribute(): ?string
+    {
+        return app(PhotoStore::class)->url($this->image);
+    }
+
+    public function getFullNameAttribute(): string
+    {
+        return trim($this->firstname . ' ' . $this->lastname);
+    }
 }

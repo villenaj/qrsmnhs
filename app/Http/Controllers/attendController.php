@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Auth;
 use App\Models\attendance;
 use App\Models\employee;
+use App\Support\DtrCalculator;
 use Illuminate\Support\Facades\DB;
 use Session;
 
@@ -37,22 +38,35 @@ class attendController extends Controller
         return view('/attendance/afternoon')->with('afternoons', $afternoons)->with('employees', $employees);
     }
 
-    public function dtr() {
-        $today = Carbon::now();
+    public function dtr(Request $request) {
+        $emps = employee::orderBy('lastname')->get();
+        return view('/dtr')->with('emps', $emps)->with('month', $this->month($request)->format('Y-m'));
+    }
 
-        if ($today->isWeekend()) {
-            // do something if today is a weekend day
-        } else {
-            // do something if today is not a weekend day
+    /**
+     * One employee's DTR for a month (?month=YYYY-MM), loaded into the DTR page.
+     */
+    public function dtrRecord(Request $request, DtrCalculator $dtr, $id) {
+        $month = $this->month($request);
+        $record = $dtr->month(employee::findOrFail($id), $month->year, $month->month);
+        return view('partials.dtr-record')->with('record', $record)->with('printable', false);
+    }
+
+    /**
+     * Printable page of the same DTR.
+     */
+    public function dtrPrint(Request $request, DtrCalculator $dtr, $id) {
+        $month = $this->month($request);
+        $record = $dtr->month(employee::findOrFail($id), $month->year, $month->month);
+        return view('dtr-print')->with('record', $record);
+    }
+
+    private function month(Request $request): Carbon {
+        $value = $request->query('month');
+        if (is_string($value) && preg_match('/^\d{4}-\d{2}$/', $value)) {
+            return Carbon::createFromFormat('Y-m-d', "$value-01")->startOfDay();
         }
-        $dtrs = attendance::all();
-        $emps = employee::all();
-        $employees = [];
-        foreach ($dtrs as $dtr) {
-            $employee = employee::where('id', $dtr->idemp)->first();
-            $employees[] = $employee;
-        }
-        return view('/dtr')->with('dtrs', $dtrs)->with('employees', $employees)->with('emps', $emps);
+        return Carbon::today()->startOfMonth();
     }
 
     /**
@@ -92,16 +106,5 @@ class attendController extends Controller
             ->get();
 
         return view('partials.attendancestatus')->with('rows', $rows);
-    }
-
-    /**
-     * Attendance rows for the DTR page, optionally for one employee.
-     */
-    public function dtrData(Request $request) {
-        $query = attendance::query();
-        if ($request->filled('idemp')) {
-            $query->where('idemp', $request->input('idemp'));
-        }
-        return response()->json($query->get());
     }
 }
